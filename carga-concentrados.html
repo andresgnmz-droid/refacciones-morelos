@@ -21,6 +21,7 @@
   <div class="card">
     <h2>Cargar concentrados de combustible (enero–octubre 2026)</h2>
     <p class="sub">Sube a la base las cargas que reportan los almacenistas en sus concentrados (una fila por carga: fecha, CEDIS, unidad, ruta, litros y operador). Se puede repetir sin duplicar.</p>
+    <input type="file" id="arch" accept=".json,application/json">
     <button class="btn" id="go">Cargar a la base</button>
     <div class="bar"><i id="p"></i></div>
     <p id="msg" class="sub">Listo para cargar.</p>
@@ -33,8 +34,10 @@
   function say(t, c){ msg.textContent = t; msg.className = c || "sub"; }
   if(!ERP.token()){ say("Abre esta página desde el ERP con tu sesión iniciada.", "mal"); btn.disabled = true; return; }
   btn.addEventListener("click", function(){
+    var fArch = document.getElementById("arch").files[0];
+    if(!fArch){ say("Elige primero el archivo concentrados_2026.json de tu computadora.", "mal"); return; }
     btn.disabled = true; say("Leyendo el archivo…");
-    fetch("datos/concentrados_2026.json?v=" + Date.now()).then(function(r){ return r.json(); }).then(function(d){
+    fArch.text().then(function(t){ return JSON.parse(t); }).then(function(d){
       var filas = d.filas, A = d.archivos, paso = 1000, i = 0, hechas = 0;
       function sig(){
         if(i >= filas.length){ bar.style.width = "100%"; say("Listo: " + filas.length.toLocaleString("es-MX") + " cargas enviadas (las repetidas se ignoran).", "ok"); return; }
