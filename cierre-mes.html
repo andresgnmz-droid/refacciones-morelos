@@ -457,7 +457,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   const EXCL = ['ODÓMETRO DAÑADO', 'KILOMETRAJE MAL CAPTURADO', 'NUEVO PUNTO DE MEDIDA', 'KILOMETRAJE REINICIADO'];
   const LIM_REV = { 'REPARTO|DIESEL': 2, 'MOTOS|GASOLINA': 18, 'AUTOS|GAS LP': 6, 'AUTOS|GASOLINA': 13, 'CAMIONETAS|GAS LP': 3.5, 'CAMIONETAS|GASOLINA': 3.5, 'CAMIONETAS|DIESEL': 3.5 };
   const LEY_FILL = { 'ODÓMETRO DAÑADO': ['FFFF0000', true], 'KILOMETRAJE MAL CAPTURADO': ['FF00B050', true], 'NUEVO PUNTO DE MEDIDA': ['FF00B050', true], 'KILOMETRAJE REINICIADO': ['FF00B050', true], 'REVISIÓN': ['FFFFE699', false], 'UNIDAD NUEVA EN CEDIS': ['FF9DC3E6', false], 'CONSUMO DE GASOLINA': ['FFFFFF00', false] };
-  const BAJAS = ['MCC6600', 'MCC6601'];   // unidades dadas de baja: no aparecen en el reporte ni como alerta
+  // Unidades dadas de baja: no aparecen en el reporte, en el REND ni como alerta, aunque sigan en SAP, la bitácora o los concentrados (sin consumo).
+  // Para dar de baja otra unidad: agrégala aquí, o márcala con la leyenda "UNIDAD DADA DE BAJA" en el reporte del mes anterior (se excluye sola).
+  const BAJAS = ['MCC6600', 'MCC6601', 'MCU2603', 'MCU2604', 'MCU2605', 'MJO3601', 'MPU4602', 'MAX5409'];
+  const esBaja = s => /^UNIDAD (DADA DE )?BAJA$/.test(String(s || '').trim().toUpperCase());
   const PAN = { rend0: 3, pres0: 14, dias: 23, sem: 25, notas: 31 };
 
   // ------------------------------------------------------------------ reporte principal
@@ -657,9 +660,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         if (sec && typeof bs === 'string' && ECO_RE.test(bs)) {
           const v = c => { const x = row.getCell(c).value; return x && typeof x === 'object' && 'result' in x ? x.result : x; };
           const obs = v(obsCol);
-          if (String(obs || '').trim().toUpperCase() === 'UNIDAD BAJA') return;
+          if (esBaja(obs)) return;
           prev[bs] = { kfin: num(v(kfCol)), obs: String(obs || '').trim(), cedis: ced, litros: num(v(COL.LIT)) };
-          cat.push({ cedis: ced, main: sec.main, sub: sec.sub, eco: bs, dot: num(v(3)), cc: v(4) || null, dias: v(5) || null, obs: obs && !['SIN CONSUMO', 'CARGA UNITARIA', 'UNIDAD BAJA'].includes(String(obs).trim().toUpperCase()) ? String(obs) : null, baja: String(obs || '').trim().toUpperCase() === 'UNIDAD BAJA', nuevo: false });
+          cat.push({ cedis: ced, main: sec.main, sub: sec.sub, eco: bs, dot: num(v(3)), cc: v(4) || null, dias: v(5) || null, obs: obs && !['SIN CONSUMO', 'CARGA UNITARIA'].includes(String(obs).trim().toUpperCase()) && !esBaja(obs) ? String(obs) : null, baja: esBaja(obs), nuevo: false });
         }
         // presupuestos
         const pl = row.getCell(panCol).value; const p2 = row.getCell(panCol + 2).value; const p1 = row.getCell(panCol + 1).value;
