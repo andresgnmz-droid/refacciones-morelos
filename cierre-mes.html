@@ -584,7 +584,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     ['CONCEPTO', 'REALES', 'PRESUPUESTO', 'DESFASE'].forEach((t, i) => { sty(ws.getCell(PAN.pres0 - 1, P + i), { bold: true, fill: C.lgreen, size: 9 }); ws.getCell(PAN.pres0 - 1, P + i).value = t; });
     secInfo.forEach((s, i) => { const rr = PAN.pres0 + i; sty(ws.getCell(rr, P), { h: 'left', size: 9, bold: true }); ws.getCell(rr, P).value = s.def.short; const a = ws.getCell(rr, P + 1); sty(a, { fmt: '#,##0.0' }); a.value = { formula: `${colL(COL.LIT)}${s.total}`, result: round(s.litros, 3) };
       const b = ws.getCell(rr, P + 2); sty(b, { fill: C.input, fmt: '#,##0.0', bold: true }); const bv = (o.budgets.pres || {})[s.def.short]; b.value = bv == null ? null : bv;
-      const dd = ws.getCell(rr, P + 3); sty(dd, { fmt: '#,##0.0;[Red]-#,##0.0' }); dd.value = { formula: `IF(ISNUMBER(${colL(P + 2)}${rr}),${colL(P + 1)}${rr}-${colL(P + 2)}${rr},"")`, result: bv == null ? '' : round(s.litros - bv, 3) }; });
+      const dd = ws.getCell(rr, P + 3); sty(dd, { fmt: '#,##0.0;[Red]-#,##0.0' }); dd.value = { formula: `IF(ISNUMBER(${colL(P + 2)}${rr}),${colL(P + 1)}${rr}-${colL(P + 2)}${rr},${colL(P + 1)}${rr})`, result: round(s.litros - (bv == null ? 0 : bv), 3) }; });
     sty(ws.getCell(PAN.dias, P), { h: 'left', size: 9, bold: true }); ws.getCell(PAN.dias, P).value = 'DÍAS DE OPERACIÓN MONTACARGAS (ajustable)'; const dm = ws.getCell(PAN.dias, P + 1); sty(dm, { fill: C.input, bold: true, fmt: '0' }); dm.value = o.budgets.diasMonta || 24;
     hdr(PAN.sem - 1, 'SEMÁFORO DE RENDIMIENTO'); ws.mergeCells(PAN.sem + 3, P, PAN.sem + 3, P + 3); sty(ws.getCell(PAN.sem + 3, P), { fill: C.blueL, bold: true, size: 9, h: 'left' }); ws.getCell(PAN.sem + 3, P).value = 'Celda azul con nota = carga de otro combustible (informativa)';
     [['ÓPTIMO', C.ok], ['MEJORABLE', C.yellow], ['BAJO', C.orange]].forEach(([t, f], i) => { ws.mergeCells(PAN.sem + i, P, PAN.sem + i, P + 3); sty(ws.getCell(PAN.sem + i, P), { fill: f, bold: true, size: 9 }); ws.getCell(PAN.sem + i, P).value = t; });
@@ -929,6 +929,24 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     }
     return out;
   }
+  // ---- presupuesto en litros del apartado "PRESUPUESTO MENSUAL EN LITROS" de cada hoja de CEDIS
+  // Entra el libro { 'MCV|DIÉSEL': {lit} } (de parseLibro o de libroFromPlan). Sin presupuesto (se deja vacío a propósito): AUTOS GASOLINA de Cuautla
+  // y CAMIONETAS DIÉSEL (esa camioneta no sale de taller); su desfase es todo el consumo real.
+  const PRE_CED = { MMCV: 'MCV', MMCU: 'MCU', MMJO: 'MJO', MMPU: 'MPU', MMAX: 'MAX', MMCC: 'MCC' };
+  function presFromLibro(libro) {
+    const L = (pre, r) => { const x = libro[pre + '|' + r]; return x && x.lit > 0 ? x.lit : 0; }; const out = {};
+    CED_ORDER.forEach(ced => { const pre = PRE_CED[ced]; const p = {}; const set = (short, v) => { if (v > 0) p[short] = round(v, 3); };
+      set('REPARTO', L(pre, 'DIÉSEL')); set('MOTOS', L(pre, 'MOTOCICLETAS')); set('AUTOS GAS L.P.', L(pre, 'GAS L.P. AUTOS'));
+      set('AUTOS GASOLINA', L(pre, 'MAGANA AUTOS')); set('CAMIONETAS GAS L.P.', L(pre, 'GAS L.P. CAM PR') + L(pre, 'GAS L.P. CAMIO'));
+      set('CAMIONETAS GASOLINA', L(pre, 'MAGNA CAM')); set('MONTACARGAS', L(pre, 'MONTACARGAS')); out[ced] = p; });
+    return out;
+  }
+  // filas de la tabla combustible_plan_litros del ERP ({ceco, clase, m1..m12}) -> mismo formato de libro
+  function libroFromPlan(rows, month) {
+    const R = { 'R9999|6011006': 'DIÉSEL', 'R0990|6011002': 'GAS L.P. AUTOS', 'R0992|6011002': 'GAS L.P. CAM PR', 'V0001|6011002': 'GAS L.P. CAMIO', 'R0991|6011001': 'MOTOCICLETAS', 'A0003|6011001': 'MAGANA AUTOS', 'V0001|6011001': 'MAGNA CAM', 'T0001|6011002': 'MONTACARGAS', 'V0001|6011006': 'DIÉSEL CAMIONE' }; const out = {};
+    rows.forEach(r => { const m = /^(M[A-Z]{2})([RTVA]\d{4})$/.exec(String(r.ceco || '').trim()); if (!m) return; const rub = R[m[2] + '|' + String(r.clase).trim()]; if (rub) out[m[1] + '|' + rub] = { lit: num(r['m' + month]) || 0, cos: 0 }; });
+    return out;
+  }
   // ---- ventas (consolidado): mes, mismo mes del año anterior y mes anterior por CEDIS, en cajas
   function parseVentas(wb, month, year) {
     const hdr = MESES[month - 1] + ' ' + year, py = month === 1 ? year - 1 : year, pm = month === 1 ? 12 : month - 1;
@@ -1122,7 +1140,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     return { comp, archivos, sapAnuladas: sap.anuladas };
   }
 
-  return { parseGasto, parseLibro, parseVentas, parseRendFinal, readDesfTemplate, planDesf, buildDesf, dsFactor, dsUnitsFromComp, dsUnitsFromReport, DS_GROUPS, run, compile, parseCargaName, parseLayout, parseBitacora, parseSAP, cleanKm, buildReport, buildRend, buildControl, readPrevReport, MESES, BAJAS, SECS, SHEET_NAME, CED_ORDER, SIN_INFO, ECO_RE };
+  return { parseGasto, parseLibro, presFromLibro, libroFromPlan, parseVentas, parseRendFinal, readDesfTemplate, planDesf, buildDesf, dsFactor, dsUnitsFromComp, dsUnitsFromReport, DS_GROUPS, run, compile, parseCargaName, parseLayout, parseBitacora, parseSAP, cleanKm, buildReport, buildRend, buildControl, readPrevReport, MESES, BAJAS, SECS, SHEET_NAME, CED_ORDER, SIN_INFO, ECO_RE };
 });
 
 </script>
@@ -1165,6 +1183,7 @@ function classify(){
     if(Core.parseCargaName(n)) carga.push(f);
     else if(/bit[aá]cora/i.test(n)) bit=f;
     else if(/^cargas?\b/i.test(n)) sap=f;
+    else if(/gastos[_ ]?combustible/i.test(n)) {}   // libro de presupuesto: llena PRESUPUESTO MENSUAL EN LITROS
     else other.push(n);
   }
   return {carga,bit,sap,other};
@@ -1199,6 +1218,13 @@ $('go').onclick=async()=>{
     let catalog=DEFAULT_CATALOG, budgets={}, prevMap=DEFAULT_PREV;
     if(prevFile){ log('Leyendo reporte anterior…'); const p=await Core.readPrevReport(await readBuf(prevFile)); if(p.catalog.length){ catalog=p.catalog; budgets=p.budgets; prevMap=p.prev; log(`Catálogo y km finales tomados del reporte anterior: ${catalog.length} unidades`);} else log('No pude leer unidades del reporte anterior; uso el catálogo incluido.'); }
     else log(`Sin reporte anterior cargado: uso el catálogo y los km finales de octubre 2026 incluidos (${catalog.length} unidades)`);
+    // presupuesto en litros (apartado de cada hoja): libro GASTOS_COMBUSTIBLE si lo subieron; si no, el presupuesto del ERP
+    let presSrc=null, presTxt='';
+    const gf=[...files].find(([n])=>/gastos[_ ]?combustible/i.test(n));
+    if(gf){ try{ presSrc=Core.parseLibro(XLSX.read(await readBuf(gf[1]),{type:'array'}),month,year); presTxt='el libro '+gf[0]; }catch(e){ log('Libro de presupuesto: '+e.message); } }
+    if(!presSrc && window.ERP && ERP.token && ERP.token()){ try{ const rows=await ERP.rest('combustible_plan_litros?anio=eq.'+year+'&select=ceco,clase,m'+month); if(rows&&rows.length){ presSrc=Core.libroFromPlan(rows,month); presTxt='el presupuesto del ERP'; } }catch(e){ log('No pude leer el presupuesto del ERP: '+e.message); } }
+    if(presSrc){ const pb=Core.presFromLibro(presSrc); ['MMCV','MMCU','MMJO','MMPU','MMAX','MMCC'].forEach(c=>{ budgets[c]=Object.assign({},budgets[c]||{},{pres:pb[c]}); }); log('Presupuesto en litros llenado desde '+presTxt); }
+    else log('Sin presupuesto en litros (sin libro ni ERP): se deja el del reporte anterior.');
     log('Calculando…'); await new Promise(r=>setTimeout(r,30));
     const res=Core.run({cargaFiles,bitWb,sapWb,catalog,month,year,prev:prevMap}); const comp=res.comp;
     log('Armando reporte…'); const rep=Core.buildReport(comp,{month,year,budgets});
