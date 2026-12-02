@@ -46,7 +46,7 @@
 (function(){
   "use strict";
   var $v = document.getElementById("vista");
-  var D = null, mes = "", cedis = "", q = "", ordenAbierta = null;
+  var D = null, mes = "", cedis = "", q = "", ordenAbierta = null, unidadAbierta = null;
   var MESES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
   function esc(s){ return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
   function money(n){ return "$" + Number(n || 0).toLocaleString("es-MX", { maximumFractionDigits:0 }); }
@@ -73,6 +73,7 @@
 
   function pintar(){
     if(ordenAbierta) return pintarOrden();
+    if(unidadAbierta !== null) return pintarUnidad();
     var L = filtradas(), total = sumar(L);
     var ordenes = {}, unidades = {}; L.forEach(function(l){ ordenes[l.orden] = 1; if(l.equipo) unidades[l.equipo] = 1; });
     var nOrd = Object.keys(ordenes).length;
@@ -95,8 +96,8 @@
     h += '<div class="card"><h2>Gasto por mes</h2>' + (gm.length ? gm.map(function(x){ return '<div class="bar"><span>'+etMes(x.k)+'</span><span class="t"><i style="width:'+(x.costo/mxm*100)+'%"></i></span><span class="n">'+money(x.costo)+' · '+x.n+' órd.</span></div>'; }).join("") : '<p class="empty">Sin datos.</p>') + '</div>';
 
     var gu = agrupar(L, function(l){ return l.equipo || "(sin equipo)"; }).sort(function(a,b){ return b.costo - a.costo; }).slice(0, 15);
-    h += '<div class="card"><h2>Unidades con más gasto</h2><div class="tw"><table><thead><tr><th>Unidad</th><th class="num">Órdenes</th><th class="num">Gasto</th></tr></thead><tbody>' +
-      gu.map(function(x){ return '<tr><td>'+esc(x.k)+'</td><td class="num">'+x.n+'</td><td class="num">'+money(x.costo)+'</td></tr>'; }).join("") + '</tbody></table></div></div>';
+    h += '<div class="card"><h2>Unidades con más gasto</h2><span class="sub">Toca una unidad para ver en qué se gastó</span><div class="tw"><table><thead><tr><th>Unidad</th><th class="num">Órdenes</th><th class="num">Gasto</th></tr></thead><tbody>' +
+      gu.map(function(x){ return '<tr class="cl" data-u="'+esc(x.k)+'"><td>'+esc(x.k)+'</td><td class="num">'+x.n+'</td><td class="num">'+money(x.costo)+'</td></tr>'; }).join("") + '</tbody></table></div></div>';
 
     var ord = agrupar(L, function(l){ return l.orden; }).sort(function(a,b){ return (b.fecha||0) - (a.fecha||0); });
     h += '<div class="card"><h2>Órdenes</h2><span class="sub">Gasto de cada orden dentro del filtro. Toca una orden para ver el material'+(ord.length>300?' · se muestran las 300 más recientes':'')+'</span><div class="tw"><table><thead><tr><th>Orden</th><th>Último movimiento</th><th>Unidad</th><th>CEDIS</th><th>Texto</th><th class="num">Gasto</th></tr></thead><tbody>' +
@@ -107,7 +108,39 @@
     document.getElementById("fCed").onchange = function(e){ cedis = e.target.value; pintar(); };
     var fq = document.getElementById("fQ");
     fq.oninput = function(e){ q = e.target.value.trim().toLowerCase(); var pos = e.target.selectionStart; pintar(); var n = document.getElementById("fQ"); n.focus(); try{ n.setSelectionRange(pos,pos); }catch(x){} };
-    Array.prototype.forEach.call($v.querySelectorAll("tr.cl"), function(tr){ tr.onclick = function(){ ordenAbierta = tr.getAttribute("data-o"); pintar(); window.scrollTo(0,0); }; });
+    Array.prototype.forEach.call($v.querySelectorAll("tr.cl[data-o]"), function(tr){ tr.onclick = function(){ ordenAbierta = tr.getAttribute("data-o"); pintar(); window.scrollTo(0,0); }; });
+    Array.prototype.forEach.call($v.querySelectorAll("tr.cl[data-u]"), function(tr){ tr.onclick = function(){ unidadAbierta = tr.getAttribute("data-u"); pintar(); window.scrollTo(0,0); }; });
+  }
+
+  // Detalle de una unidad: en qué se gastó (material y servicios agrupados) y sus órdenes, con los mismos filtros de la pantalla anterior.
+  function pintarUnidad(){
+    var L = filtradas().filter(function(l){ return (l.equipo || "(sin equipo)") === unidadAbierta; });
+    var total = sumar(L);
+    var ords = agrupar(L, function(l){ return l.orden; }).sort(function(a,b){ return (b.fecha||0) - (a.fecha||0); });
+    var g = {}, claves = [];
+    L.forEach(function(m){
+      var k = String(m.material);
+      if(!g[k]){ g[k] = { material:m.material, texto:m.texto, um:m.um, cant:0, imp:0, ord:{} }; claves.push(k); }
+      g[k].cant += m.cantidad; g[k].imp += m.importe; g[k].ord[m.orden] = 1;
+    });
+    var filas = claves.map(function(k){ g[k].cant = Math.round(g[k].cant*1000)/1000; g[k].imp = Math.round(g[k].imp*100)/100; g[k].n = Object.keys(g[k].ord).length; return g[k]; })
+      .filter(function(x){ return x.cant !== 0 || x.imp !== 0; }).sort(function(a,b){ return b.imp - a.imp; });
+    var mx = Math.max.apply(null, filas.map(function(x){ return Math.abs(x.imp); }).concat([1]));
+    var ced = {}; L.forEach(function(l){ ced[l.cedis] = 1; });
+    var filtros = (mes ? etMes(mes) : "todo el periodo cargado") + (cedis ? " · " + cedis : "") + (q ? " · búsqueda «" + q + "»" : "");
+    var h = '<p><button class="link" id="atras">‹ Correctivos</button></p><div class="hero"><h1>Unidad '+esc(unidadAbierta)+'</h1><p>En qué se gastó esta unidad: material y servicios agrupados, de mayor a menor importe. Filtros: '+esc(filtros)+'.</p></div>';
+    h += '<div class="kpi-row">' +
+      '<div class="kpi"><span class="l">Gasto total</span><span class="v">'+money2(total)+'</span><span class="s">'+esc(Object.keys(ced).join(", ") || "—")+'</span></div>' +
+      '<div class="kpi"><span class="l">Órdenes</span><span class="v">'+int(ords.length)+'</span><span class="s">con gasto en el filtro</span></div>' +
+      '<div class="kpi"><span class="l">Materiales o servicios</span><span class="v">'+int(filas.length)+'</span><span class="s">distintos</span></div></div>';
+    h += '<div class="card"><h2>En qué se gastó</h2>' + (filas.length ? '<div class="tw"><table><thead><tr><th>Material</th><th>Descripción</th><th class="num">Cantidad</th><th>Unidad</th><th class="num">Órdenes</th><th class="num">Importe</th><th class="num">% del gasto</th></tr></thead><tbody>' +
+      filas.map(function(x){ return '<tr><td>'+esc(x.material)+'</td><td>'+esc(x.texto)+'</td><td class="num">'+x.cant.toLocaleString("es-MX",{maximumFractionDigits:3})+'</td><td>'+esc(x.um)+'</td><td class="num">'+x.n+'</td><td class="num">'+money2(x.imp)+'</td><td class="num">'+(total ? (x.imp/total*100).toFixed(1) + '%' : '—')+'</td></tr>'; }).join("") + '</tbody></table></div>' : '<p class="empty">Sin movimientos de material con estos filtros.</p>') +
+      '<p class="note">Una salida y su devolución se cancelan entre sí y no se muestran. La suma coincide con el gasto de la tabla "Unidades con más gasto".</p></div>';
+    h += '<div class="card"><h2>Órdenes de esta unidad</h2><span class="sub">Toca una orden para ver todo su material</span>' + (ords.length ? '<div class="tw"><table><thead><tr><th>Orden</th><th>Último movimiento</th><th>Texto</th><th class="num">Gasto</th></tr></thead><tbody>' +
+      ords.map(function(x){ return '<tr class="cl" data-o="'+esc(x.k)+'"><td>'+esc(x.k)+'</td><td>'+fDia(x.fecha)+'</td><td>'+esc(x.l.texto0)+'</td><td class="num">'+money2(x.costo)+'</td></tr>'; }).join("") + '</tbody></table></div>' : '<p class="empty">Sin órdenes con estos filtros.</p>') + '</div>';
+    $v.innerHTML = h;
+    document.getElementById("atras").onclick = function(){ unidadAbierta = null; pintar(); window.scrollTo(0,0); };
+    Array.prototype.forEach.call($v.querySelectorAll("tr.cl[data-o]"), function(tr){ tr.onclick = function(){ ordenAbierta = tr.getAttribute("data-o"); pintar(); window.scrollTo(0,0); }; });
   }
 
   function pintarOrden(){
@@ -121,7 +154,7 @@
     var filas = claves.map(function(k){ g[k].cant = Math.round(g[k].cant*1000)/1000; g[k].imp = Math.round(g[k].imp*100)/100; return g[k]; })
       .filter(function(x){ return x.cant !== 0 || x.imp !== 0; }).sort(function(a,b){ return b.imp - a.imp; });
     var tot = filas.reduce(function(s,x){ return s + x.imp; }, 0);
-    var h = '<p><button class="link" id="atras">‹ Correctivos</button></p><div class="hero"><h1>Orden '+esc(ordenAbierta)+'</h1><p>'+esc(o ? o.texto : "")+'</p></div>';
+    var h = '<p><button class="link" id="atras">‹ '+(unidadAbierta !== null ? 'Unidad '+esc(unidadAbierta) : 'Correctivos')+'</button></p><div class="hero"><h1>Orden '+esc(ordenAbierta)+'</h1><p>'+esc(o ? o.texto : "")+'</p></div>';
     h += '<div class="kpi-row"><div class="kpi"><span class="l">Unidad</span><span class="v">'+esc(o ? o.equipo : "—")+'</span><span class="s">'+esc(o ? o.cedis : "")+'</span></div>' +
          '<div class="kpi"><span class="l">Costo en SAP</span><span class="v">'+money2(o ? o.costo : 0)+'</span><span class="s">costes totales reales</span></div>' +
          '<div class="kpi"><span class="l">Suma de materiales</span><span class="v">'+money2(tot)+'</span><span class="s">'+filas.length+' materiales o servicios</span></div></div>';
@@ -129,7 +162,7 @@
       filas.map(function(x){ return '<tr><td>'+esc(x.material)+'</td><td>'+esc(x.texto)+'</td><td class="num">'+x.cant.toLocaleString("es-MX",{maximumFractionDigits:3})+'</td><td>'+esc(x.um)+'</td><td class="num">'+money2(x.imp)+'</td></tr>'; }).join("") + '</tbody></table></div>' : '<p class="empty">No hay movimientos de material para esta orden en el archivo.</p>') +
       '<p class="note">Aquí se ve todo el material de la orden, sin importar el mes. Una salida y su devolución se cancelan entre sí y no se muestran.</p></div>';
     $v.innerHTML = h;
-    document.getElementById("atras").onclick = function(){ ordenAbierta = null; pintar(); };
+    document.getElementById("atras").onclick = function(){ ordenAbierta = null; pintar(); window.scrollTo(0,0); };
   }
 
   $v.innerHTML = '<p class="empty">Cargando…</p>';
