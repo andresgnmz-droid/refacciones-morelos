@@ -341,7 +341,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       const gasolina = G.slice(1, nDays + 1).reduce((a, b) => a + b, 0);
       const cargasDias = L.slice(1, nDays + 1).filter(v => v > 0).length;
       const rd = kmBy.get(u.eco) || []; opts._rd[u.eco] = rd; const cl = cleanKm(rd);
-      const out = Object.assign({}, u, { obs: null, obsCat: u.obs || null, L, litros, G, Gf, gasolina, cargasDias, flags: [], km: { ini: null, fin: null, srcIni: '', srcFin: '', chain: cl.chain, dropped: cl.dropped, all: cl.all } });
+      const out = Object.assign({}, u, { cc: CC_SAP[u.eco] || u.cc, obs: null, obsCat: u.obs || null, L, litros, G, Gf, gasolina, cargasDias, flags: [], km: { ini: null, fin: null, srcIni: '', srcFin: '', chain: cl.chain, dropped: cl.dropped, all: cl.all } });
       const ch = cl.chain;
       if (u.main !== 'MONTACARGAS') {
         if (litros <= 0) {
@@ -460,8 +460,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   // Unidades dadas de baja: no aparecen en el reporte, en el REND ni como alerta, aunque sigan en SAP, la bitácora o los concentrados (sin consumo).
   // Para dar de baja otra unidad: agrégala aquí, o márcala con la leyenda "UNIDAD DADA DE BAJA" en el reporte del mes anterior (se excluye sola).
   const BAJAS = ['MCC6600', 'MCC6601', 'MCU2603', 'MCU2604', 'MCU2605', 'MJO3601', 'MPU4602', 'MAX5409'];
+  // Unidades que SAP carga a un centro de costo distinto del catálogo (manda SAP): sirve para separar la gasolina de preventa en el apartado de presupuesto.
+  const CC_SAP = { MCV1309: 'MCVR0990' };
   const esBaja = s => /^UNIDAD (DADA DE )?BAJA$/.test(String(s || '').trim().toUpperCase());
-  const PAN = { rend0: 3, pres0: 14, dias: 23, sem: 25, notas: 31 };
+  const PAN = { rend0: 3, pres0: 14, dias: 25, sem: 27, notas: 33 };
 
   // ------------------------------------------------------------------ reporte principal
   function sectionsOf(units) { return SECS.map(s => ({ def: s, units: units.filter(u => u.main === s.main && u.sub === s.sub) })).filter(x => x.units.length); }
@@ -582,9 +584,30 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     secInfo.forEach((s, i) => { const rr = PAN.rend0 + i; sty(ws.getCell(rr, P), { h: 'left', size: 9, bold: true }); ws.getCell(rr, P).value = s.def.short; ws.mergeCells(rr, P + 1, rr, P + 2); sty(ws.getCell(rr, P + 1), { bold: true, fmt: s.def.main === 'MONTACARGAS' ? '0.0' : '0.00' }); ws.getCell(rr, P + 1).value = { formula: `${colL(COL.REND)}${s.total}`, result: s.avg == null ? '' : round(s.avg, 4) }; sty(ws.getCell(rr, P + 3), {}); });
     hdr(PAN.pres0 - 2, 'PRESUPUESTO MENSUAL EN LITROS');
     ['CONCEPTO', 'REALES', 'PRESUPUESTO', 'DESFASE'].forEach((t, i) => { sty(ws.getCell(PAN.pres0 - 1, P + i), { bold: true, fill: C.lgreen, size: 9 }); ws.getCell(PAN.pres0 - 1, P + i).value = t; });
-    secInfo.forEach((s, i) => { const rr = PAN.pres0 + i; sty(ws.getCell(rr, P), { h: 'left', size: 9, bold: true }); ws.getCell(rr, P).value = s.def.short; const a = ws.getCell(rr, P + 1); sty(a, { fmt: '#,##0.0' }); a.value = { formula: `${colL(COL.LIT)}${s.total}`, result: round(s.litros, 3) };
-      const b = ws.getCell(rr, P + 2); sty(b, { fill: C.input, fmt: '#,##0.0', bold: true }); const bv = (o.budgets.pres || {})[s.def.short]; b.value = bv == null ? null : bv;
-      const dd = ws.getCell(rr, P + 3); sty(dd, { fmt: '#,##0.0;[Red]-#,##0.0' }); dd.value = { formula: `IF(ISNUMBER(${colL(P + 2)}${rr}),${colL(P + 1)}${rr}-${colL(P + 2)}${rr},${colL(P + 1)}${rr})`, result: round(s.litros - (bv == null ? 0 : bv), 3) }; });
+    // renglones de presupuesto: una por sección y, para autos y camionetas, la gasolina por centro de costo
+    // (la propia de la sección de gasolina + la informativa de las unidades a gas): PREVENTA (R0990 autos / R0992 camionetas) y el resto.
+    const ccC = colL(4), litC = colL(COL.LIT), gasC = colL(COL.GAS);
+    const secBy = (m, sb) => secInfo.find(x => x.def.main === m && x.def.sub === sb);
+    const gasFam = (main, code) => { const g = secBy(main, 'GASOLINA'), l = secBy(main, 'GAS LP'); let tot = 0, pre = 0; const ft = [], fp = [];
+      const hit = u => String(u.cc || '').endsWith(code);
+      if (g) { tot += g.litros; pre += g.units.filter(hit).reduce((a, u) => a + (u.litros || 0), 0); ft.push(`SUM(${litC}${g.first}:${litC}${g.last})`); fp.push(`SUMIFS(${litC}${g.first}:${litC}${g.last},${ccC}${g.first}:${ccC}${g.last},"*${code}")`); }
+      if (l) { const gl = l.units.reduce((a, u) => a + (u.gasolina || 0), 0); tot += gl; pre += l.units.filter(hit).reduce((a, u) => a + (u.gasolina || 0), 0); ft.push(`SUM(${gasC}${l.first}:${gasC}${l.last})`); fp.push(`SUMIFS(${gasC}${l.first}:${gasC}${l.last},${ccC}${l.first}:${ccC}${l.last},"*${code}")`); }
+      return { tot, pre, ft: ft.join('+'), fp: fp.join('+') }; };
+    const prow = [];
+    secInfo.forEach(s => { if (s.def.sub === 'GASOLINA' && (s.def.main === 'AUTOS' || s.def.main === 'CAMIONETAS')) return; prow.push({ name: s.def.short, f: `${litC}${s.total}`, v: s.litros, main: s.def.main, sub: s.def.sub }); });
+    [['AUTOS', 'AUTOS GASOLINA', 'AUTOS GASOLINA (PREVENTA)', 'R0990'], ['CAMIONETAS', 'CAMIONETAS GASOLINA', 'CAMIONETAS GASOLINA (PREVENTA)', 'R0992']].forEach(([main, nm, nmP, code]) => {
+      const x = gasFam(main, code); const add = [];
+      if (x.tot - x.pre > 0.0005) add.push({ name: nm, f: `(${x.ft})-(${x.fp})`, v: x.tot - x.pre });
+      if (x.pre > 0.0005) add.push({ name: nmP, f: x.fp, v: x.pre });
+      if (!add.length) return;
+      let at = prow.findIndex(p => p.main === main && p.sub === 'GAS LP'); at = at < 0 ? prow.findIndex(p => p.main === 'MONTACARGAS') : at + 1; if (at < 0) at = prow.length;
+      prow.splice(at, 0, ...add); });
+    prow.forEach((s, i) => { const rr = PAN.pres0 + i; sty(ws.getCell(rr, P), { h: 'left', size: 9, bold: true }); ws.getCell(rr, P).value = s.name; const a = ws.getCell(rr, P + 1); sty(a, { fmt: '#,##0.0' }); a.value = { formula: s.f, result: round(s.v, 3) };
+      const b = ws.getCell(rr, P + 2); sty(b, { fill: C.input, fmt: '#,##0.0', bold: true }); const bv = (o.budgets.pres || {})[s.name]; b.value = bv == null ? null : bv;
+      const dd = ws.getCell(rr, P + 3); sty(dd, { fmt: '#,##0.0;-#,##0.0;0.0' }); dd.value = { formula: `IF(ISNUMBER(${colL(P + 2)}${rr}),${colL(P + 1)}${rr}-${colL(P + 2)}${rr},${colL(P + 1)}${rr})`, result: round(s.v - (bv == null ? 0 : bv), 3) }; });
+    // desfase: rojo si nos pasamos del presupuesto (o no había presupuesto), verde si gastamos menos
+    if (prow.length) { const rf = `${colL(P + 3)}${PAN.pres0}:${colL(P + 3)}${PAN.pres0 + prow.length - 1}`;
+      ws.addConditionalFormatting({ ref: rf, rules: [{ type: 'cellIs', operator: 'greaterThan', formulae: [0], priority: 1, style: { font: { bold: true, color: { argb: 'FFC00000' } } } }, { type: 'cellIs', operator: 'lessThanOrEqual', formulae: [0], priority: 2, style: { font: { bold: true, color: { argb: 'FF00803C' } } } }] }); }
     sty(ws.getCell(PAN.dias, P), { h: 'left', size: 9, bold: true }); ws.getCell(PAN.dias, P).value = 'DÍAS DE OPERACIÓN MONTACARGAS (ajustable)'; const dm = ws.getCell(PAN.dias, P + 1); sty(dm, { fill: C.input, bold: true, fmt: '0' }); dm.value = o.budgets.diasMonta || 24;
     hdr(PAN.sem - 1, 'SEMÁFORO DE RENDIMIENTO'); ws.mergeCells(PAN.sem + 3, P, PAN.sem + 3, P + 3); sty(ws.getCell(PAN.sem + 3, P), { fill: C.blueL, bold: true, size: 9, h: 'left' }); ws.getCell(PAN.sem + 3, P).value = 'Celda azul con nota = carga de otro combustible (informativa)';
     [['ÓPTIMO', C.ok], ['MEJORABLE', C.yellow], ['BAJO', C.orange]].forEach(([t, f], i) => { ws.mergeCells(PAN.sem + i, P, PAN.sem + i, P + 3); sty(ws.getCell(PAN.sem + i, P), { fill: f, bold: true, size: 9 }); ws.getCell(PAN.sem + i, P).value = t; });
