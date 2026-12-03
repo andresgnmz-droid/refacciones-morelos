@@ -37,6 +37,8 @@
   .link{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--accent);cursor:pointer;text-decoration:underline;}
   .empty{font-size:13px;color:var(--ink-faint);text-align:center;padding:24px 8px;line-height:1.5;}
   .note{font-size:12px;color:var(--ink-faint);line-height:1.5;}
+  .aviso{border-radius:12px;padding:10px 14px;font-size:12.5px;line-height:1.5;border:1px solid var(--border);background:var(--surface-alt);color:var(--ink-soft);}
+  .aviso.mal{border-color:#C0392B;background:rgba(192,57,43,.10);color:var(--ink);}
   .btn{border:1px solid var(--border);background:transparent;color:var(--ink);border-radius:10px;padding:7px 12px;font:inherit;font-weight:600;cursor:pointer;}
 </style><link rel="stylesheet" href="erp-tema.css">
 </head>
@@ -71,6 +73,16 @@
     return Object.keys(g).map(function(k){ g[k].n = Object.keys(g[k].ord).length; return g[k]; });
   }
 
+  // Revisión contra SAP (solo la ve el administrador): el gasto de materiales de cada orden debe ser igual a sus costes reales.
+  function avisoCuadre(){
+    var c = D.cuadre, h = "";
+    if(!c) return "";
+    if(D.quitadas) h += '<div class="aviso solo-admin"><b>El archivo traía el detalle de materiales repetido.</b> Se ignoró la copia ('+int(D.quitadas)+' renglones) y las cifras ya salen correctas. Corrige el Excel para que no se repita en la próxima carga.</div>';
+    if(c.noCuadran) h += '<div class="aviso mal solo-admin"><b>'+int(c.noCuadran)+' órdenes no cuadran con SAP</b> (el material suma '+money(c.sumaMov)+' y los costes reales suman '+money(c.sumaSap)+'). Las de mayor diferencia: '+c.ejemplos.map(function(e){ return esc(e.orden)+' ('+esc(e.equipo)+', '+(e.dif>0?'+':'')+money2(e.dif)+')'; }).join(' · ')+'. Revisa el archivo antes de confiar en estas cifras.</div>';
+    else h += '<div class="aviso solo-admin">Cuadra con SAP: el material de las '+int(c.ordenes)+' órdenes suma '+money(c.sumaMov)+', igual que sus costes reales.</div>';
+    return h;
+  }
+
   function pintar(){
     if(ordenAbierta) return pintarOrden();
     if(unidadAbierta !== null) return pintarUnidad();
@@ -78,6 +90,7 @@
     var ordenes = {}, unidades = {}; L.forEach(function(l){ ordenes[l.orden] = 1; if(l.equipo) unidades[l.equipo] = 1; });
     var nOrd = Object.keys(ordenes).length;
     var h = '<div class="hero"><h1>Correctivos</h1><p>Órdenes OM01 de SAP. El gasto cuenta en el mes en que se sacó el material (fecha de documento), no en el de la orden. Incluye remosamientos; no incluye OM03 ni OM12. Sale del mismo archivo que Carga de trabajo.</p><p class="meta" id="meta"></p></div>';
+    h += avisoCuadre();
     h += '<div class="fbar"><select id="fMes"><option value="">Todos los meses</option>' + D.meses.map(function(m){ return '<option value="'+m+'"'+(m===mes?' selected':'')+'>'+etMes(m)+'</option>'; }).join("") + '</select>' +
          '<select id="fCed"><option value="">Todos los CEDIS</option>' + window.CORR.CEDIS.map(function(c){ return '<option'+(c===cedis?' selected':'')+'>'+c+'</option>'; }).join("") + '</select>' +
          '<input type="search" id="fQ" placeholder="Buscar orden, unidad o texto" value="'+esc(q)+'"></div>';
