@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="erp-auth.js"></script>
+<script src="correctivos-lib.js"></script>
 <script>if(/[?&]modo=carga/.test(location.search))document.documentElement.classList.add("modo-carga");</script>
 <style>
   html.modo-carga #content{display:none !important;}
@@ -1115,7 +1116,7 @@
   }
   function reconstruir(hojas){
     var wb = { SheetNames: [], Sheets: {} };
-    HOJAS.forEach(function(n){ if(hojas[n]){ wb.SheetNames.push(n); wb.Sheets[n] = XLSX.utils.aoa_to_sheet(hojas[n]); } });
+    HOJAS.forEach(function(n){ if(hojas[n]){ wb.SheetNames.push(n); wb.Sheets[n] = XLSX.utils.aoa_to_sheet(n === "OM01OM02mov" ? window.CORR.limpiarMov(hojas[n]).filas : hojas[n]); } });
     return wb;
   }
   function fCorta(iso){ if(!iso) return "—"; var p = String(iso).slice(0,10).split("-"); return p[2] + "/" + p[1] + "/" + p[0].slice(2); }
@@ -1152,9 +1153,14 @@
       try{
         var wb = XLSX.read(new Uint8Array(e.target.result), { type:"array" });
         var hojas = extraerHojas(wb);
+        // Si el detalle de materiales viene repetido (el bloque pegado dos veces), se guarda una sola copia.
+        var lm = window.CORR.limpiarMov(hojas["OM01OM02mov"]); hojas["OM01OM02mov"] = lm.filas;
+        var cuadre = window.CORR.leer(hojas).cuadre;
         var parsed = parseWorkbook(reconstruir(hojas));
         PENDIENTE = { archivo:file.name, corte:corteDeNombre(file.name), datos:hojas };
-        meta.textContent = file.name + " leído: " + fmtInt(parsed.meta.totalAvisos) + " avisos, " + fmtInt(hojas["OM01OM02"].length - 1) + " órdenes. Confirma la fecha del corte y guarda.";
+        meta.textContent = file.name + " leído: " + fmtInt(parsed.meta.totalAvisos) + " avisos, " + fmtInt(hojas["OM01OM02"].length - 1) + " órdenes. Confirma la fecha del corte y guarda."
+          + (lm.quitadas ? " ⚠ El detalle de materiales venía repetido: se quitó la copia (" + fmtInt(lm.quitadas) + " renglones). Corrige el Excel para que no se repita." : "")
+          + (cuadre && cuadre.noCuadran ? " ⚠ " + fmtInt(cuadre.noCuadran) + " órdenes no cuadran con SAP (material $" + fmtInt(Math.round(cuadre.sumaMov)) + " vs costes reales $" + fmtInt(Math.round(cuadre.sumaSap)) + "). Revisa el archivo antes de guardar." : " ✓ El material cuadra con los costes reales de SAP.");
         var fila = document.createElement("div"); fila.id = "bGuardarNube"; fila.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center";
         fila.innerHTML = '<label>Fecha del corte <input type="date" id="fCorte"></label><button class="btn-primary" id="bGuardar2" type="button">Guardar y reemplazar</button>';
         $("uploader").appendChild(fila); $("fCorte").value = PENDIENTE.corte;
