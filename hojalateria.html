@@ -107,6 +107,7 @@
   .empty-hint{font-size:13px; color:var(--ink-faint); padding:24px; text-align:center;}
 </style>
 <script src="erp-auth.js"></script>
+<script src="correctivos-lib.js"></script>
 <script>if(/[?&]modo=carga/.test(location.search))document.documentElement.classList.add("modo-carga");</script>
 <style>html:not(.modo-carga) .tab-btn[data-tab="actualizar"]{display:none !important}html.modo-carga .tab-btn,html.modo-carga .hero{display:none !important}</style>
 <link rel="stylesheet" href="erp-tema.css">
@@ -329,7 +330,7 @@
     return esc(c);
   }
 
-  var state = { cronograma: [], remo: [], remomov: [], selectedOrden: null };
+  var state = { cronograma: [], remo: [], remomov: [], selectedOrden: null, corr: undefined };
 
   // ---------------- Tabs ----------------
   document.getElementById("tabs").addEventListener("click", function(e){
@@ -596,8 +597,23 @@
     }
     var remoRow = state.remo.filter(function(r){ return r.orden === orden; })[0];
     var items = state.remomov.filter(function(r){ return r.orden === orden; });
+    var deCorrectivos = false, cargandoCorr = false;
+    // Si la tabla propia de Hojalatería no trae materiales de esta orden, se toman de la carga vigente de Correctivos (misma descarga de SAP).
+    if(!items.length){
+      if(state.corr === undefined){
+        cargandoCorr = true;
+        state.corr = null;
+        ERP.rest("correctivos_datos?select=datos&id=eq.1").then(function(r){ state.corr = (r && r[0]) ? window.CORR.leer(r[0].datos) : false; renderRemomov(); }).catch(function(){ state.corr = false; renderRemomov(); });
+      } else if(state.corr === null){
+        cargandoCorr = true;
+      } else if(state.corr){
+        var mv = state.corr.movs[String(orden)] || [];
+        items = mv.map(function(m){ return { documento_material:"", fecha_documento: m.fecha ? m.fecha.toISOString().slice(0,10) : "", material:m.material, texto_material:m.texto, cantidad:m.cantidad, unidad_medida:m.um, importe:m.importe, cuenta_mayor:"" }; });
+        deCorrectivos = items.length > 0;
+      }
+    }
     emptyEl.hidden = true; contentEl.hidden = false;
-    document.getElementById("remomovSub").textContent = "Orden " + orden + (remoRow ? " — " + esc(remoRow.texto_breve) + " (" + esc(remoRow.economico) + ")" : "");
+    document.getElementById("remomovSub").textContent = "Orden " + orden + (remoRow ? " — " + remoRow.texto_breve + " (" + remoRow.economico + ")" : "") + (deCorrectivos ? " · materiales de la carga de Correctivos" : cargandoCorr ? " · cargando materiales…" : "");
 
     var sumImporte = items.reduce(function(s,r){ return s + Number(r.importe||0); }, 0);
     var costoReal = remoRow ? Number(remoRow.costo_real||0) : null;
