@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <script src="erp-auth.js"></script>
 <script src="llantas-lib.js"></script>
+<script src="comparar-lib.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   :root{--ink:#142433;--ink-soft:#48607A;--ink-faint:#7C93A6;--bg:#EEF2F5;--surface:#FFFFFF;--surface-alt:#E4EAEF;--border:#D3DCE3;--accent:#0E7C86;--accent-ink:#FFFFFF;--accent-soft:#DCEEF0;--shadow:0 1px 2px rgba(20,36,51,.06),0 4px 14px rgba(20,36,51,.07);--good:#0b8a0b;--warn:#b07400;--bad:#d63a39;--naranja:#e8830c;--amarillo:#f2c94c;}
@@ -78,7 +79,7 @@ var S = {
   precios:{}, notaProp:"", propVer:"",
   fin:{ cargado:false, cargando:false, cat:null, real:[], plan:[], props:[], avisos:[] }
 };
-var TABS = [["resumen","Resumen"],["alertas","Alertas"],["pedido","Proyección y pedido"],["propuesta","Propuesta y presupuesto"],["duales","Emparejar duales"],["historico","Histórico"],["calidad","Calidad de datos"]];
+var TABS = [["resumen","Resumen"],["alertas","Alertas"],["pedido","Proyección y pedido"],["propuesta","Propuesta y presupuesto"],["duales","Emparejar duales"],["historico","Histórico"],["calidad","Calidad de datos"],["comparar","Comparar"]];
 
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]; }); }
 function int(n){ return Number(n || 0).toLocaleString("es-MX"); }
@@ -86,6 +87,7 @@ function pc(a, b){ return b ? (a / b * 100).toFixed(1) + "%" : "—"; }
 function num1(n){ return n == null ? "—" : (Math.round(n * 10) / 10).toLocaleString("es-MX"); }
 function cedisNom(c){ return L.CEDIS[c] || c; }
 function fecha(iso){ try{ return new Date(iso).toLocaleString("es-MX", { day:"2-digit", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }); }catch(e){ return ""; } }
+function esAdmin(){ return !!(window.ERP && ERP.esAdmin && ERP.esAdmin()); }
 function puedeEditar(){ return window.ERP && ERP.puede("llantas"); }
 
 /* ---------- datos ---------- */
@@ -518,6 +520,46 @@ function xlsPedido(){
 }
 
 /* ---------- armado ---------- */
+/* ---------- COMPARAR (solo administrador): CEDIS, zonas o inspecciones lado a lado ---------- */
+function vComparar(){ return '<div id="cmpHost"></div>'; }
+function montarComparar(){
+  var host = document.getElementById("cmpHost"); if(!host) return;
+  var cedOp = L.ORDEN.map(function(c){ return { k:c, label:cedisNom(c) }; });
+  var perOp = periodos().map(function(p){ return { k:p, label:L.etiquetaPeriodo(p) }; });
+  var pc1 = function(v){ return v.toFixed(1) + "%"; }, pts = function(v){ return v.toFixed(1) + " pts"; };
+  ERPCMP.panel({
+    host:host, titulo:"Comparar llantas", csv:"llantas_comparativo",
+    dims:[
+      { k:"cedis", label:"CEDIS", opciones:cedOp, def:L.ORDEN.slice(), max:6, item:function(k){ return { label:cedisNom(k), sub:k, filas:function(){ return filas(S.periodo, k); } }; } },
+      { k:"zona", label:"Zonas", zona:true, item:function(k){ var z = ERPCMP.ZONAS[k]; return { label:z.nombre, sub:z.texto, filas:function(){ return filas(S.periodo).filter(function(f){ return z.cedis.indexOf(ERPCMP.prefijo(f.cedis)) >= 0; }); } }; } },
+      { k:"periodo", label:"Inspecciones", opciones:perOp, def:perOp.slice(0, 2).map(function(o){ return o.k; }), max:6, item:function(k, o){ return { label:o.label, filas:function(){ return filas(k, S.cedis); } }; } }
+    ],
+    extra:function(box, rehacer){
+      var f = document.createElement("div"); f.className = "f";
+      f.innerHTML = '<label>Inspección (para comparar CEDIS o zonas)</label>';
+      var sp = document.createElement("select"); sp.innerHTML = perOp.map(function(o){ return '<option value="' + o.k + '"' + (o.k === S.periodo ? " selected" : "") + ">" + esc(o.label) + "</option>"; }).join("");
+      sp.onchange = function(){ S.periodo = sp.value; rehacer(); }; f.appendChild(sp);
+      var f2 = document.createElement("div"); f2.className = "f"; f2.innerHTML = '<label>CEDIS (para comparar inspecciones)</label>';
+      var sc = document.createElement("select"); sc.innerHTML = '<option value="">Todos</option>' + cedOp.map(function(o){ return '<option value="' + o.k + '"' + (o.k === S.cedis ? " selected" : "") + ">" + esc(o.label) + "</option>"; }).join("");
+      sc.onchange = function(){ S.cedis = sc.value; rehacer(); }; f2.appendChild(sc);
+      box.appendChild(f); box.appendChild(f2);
+    },
+    calcular:function(it){
+      var r = L.resumen(it.filas(), S.tipos), n = r.posiciones;
+      return { r:{ uni:r.unidades - r.sinCaptura, sin:r.sinCaptura, pos:n, cambio:r.cambio, pcCambio:n ? r.cambio / n * 100 : null, ilegal:r.ilegal, pcIlegal:n ? r.ilegal / n * 100 : null,
+        vigilar:r.vigilar, del:r.delCambio, cam:r.camFalla, ala:r.alaFalla }, d:null };
+    },
+    resumen:[
+      { k:"uni", label:"Unidades inspeccionadas", fmt:int }, { k:"sin", label:"Unidades sin captura", fmt:int, sinMax:true }, { k:"pos", label:"Llantas medidas", fmt:int },
+      { k:"cambio", label:"Por cambiar (4 mm o menos)", fmt:int, cls:function(){ return ""; } }, { k:"pcCambio", label:"% por cambiar", fmt:pc1, fmtDif:pts, cls:function(v){ return v > 0 ? "pos" : ""; }, sinMax:true },
+      { k:"ilegal", label:"Bajo mínimo legal (3 mm o menos)", fmt:int }, { k:"pcIlegal", label:"% bajo mínimo legal", fmt:pc1, fmtDif:pts, cls:function(v){ return v > 0 ? "pos" : ""; }, sinMax:true },
+      { k:"vigilar", label:"A vigilar (5 a 6 mm)", fmt:int }, { k:"del", label:"Delanteras por cambiar", fmt:int }, { k:"cam", label:"Cámaras fallando", fmt:int }, { k:"ala", label:"Alarmas fallando", fmt:int }
+    ],
+    barras:[{ k:"pcCambio", label:"% por cambiar" }, { k:"pcIlegal", label:"% bajo mínimo legal" }], barrasTitulo:"Estado de las llantas", fmtBarra:pc1, fmtDef:int,
+    salir:function(){ S.tab = "resumen"; pintar(); }
+  });
+}
+
 function pintar(){
   var ps = periodos(), h = '<div class="hero"><h1>Control de llantas</h1><p>Inspección mensual de profundidad de llanta (días 1 al 10) de las unidades de Reparto. Cambio por norma a 4 mm; 3 mm o menos está bajo el máximo legal.</p></div>';
   if(params.get("modo") === "carga") h += vCarga();
@@ -528,9 +570,10 @@ function pintar(){
   var c = S.cargas.filter(function(x){ return x.periodo === S.periodo; })[0];
   h += '<div class="fbar"><label>Inspección <select data-f="periodo">' + ps.map(function(p){ return '<option value="' + p + '"' + (p === S.periodo ? " selected" : "") + ">" + esc(L.etiquetaPeriodo(p)) + "</option>"; }).join("") + '</select></label>' +
     (c ? '<span class="meta">Cargada ' + esc(fecha(c.cargado_at)) + (c.archivo ? " · " + esc(c.archivo) : "") + '</span>' : "") + '</div>';
-  h += '<div class="tabs">' + TABS.map(function(t){ return '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</div>';
-  h += ({ resumen:vResumen, alertas:vAlertas, pedido:vPedido, propuesta:vPropuesta, duales:vDuales, historico:vHistorico, calidad:vCalidad }[S.tab] || vResumen)();
+  h += '<div class="tabs">' + TABS.filter(function(t){ return t[0] !== "comparar" || esAdmin(); }).map(function(t){ return '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + '</div>';
+  h += ({ resumen:vResumen, alertas:vAlertas, pedido:vPedido, propuesta:vPropuesta, duales:vDuales, historico:vHistorico, calidad:vCalidad, comparar:vComparar }[S.tab] || vResumen)();
   $app.innerHTML = h;
+  if(S.tab === "comparar" && esAdmin()) montarComparar();
   enlazar();
 }
 function enlazar(){

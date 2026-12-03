@@ -6,6 +6,7 @@
 <title>Preventivos</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <script src="erp-auth.js"></script>
+<script src="comparar-lib.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
   :root{
@@ -143,8 +144,10 @@
       </select>
     </div>
     <div class="field"><label for="fCedis">CEDIS</label><select id="fCedis"></select></div>
+    <div class="field solo-admin"><label>&nbsp;</label><button type="button" id="bCmp" class="btn-primary">Comparar</button></div>
     <div class="meta" id="metaCarga">Cargando…</div>
   </div>
+  <div id="cmpHost" hidden></div>
 
   <div id="statusBox" class="status-box" hidden></div>
 
@@ -626,6 +629,53 @@
   $("ordClose").addEventListener("click", cerrarOrden);
   $("ordModal").addEventListener("click", function(ev){ if(ev.target === $("ordModal")) cerrarOrden(); });
   document.addEventListener("keydown", function(ev){ if(ev.key === "Escape") cerrarOrden(); });
+
+  /* COMPARAR (solo administrador): CEDIS, zonas o meses lado a lado */
+  var _mesesCmp = null;
+  function cargarMesesCmp(){
+    if(_mesesCmp) return Promise.resolve(_mesesCmp);
+    var pend = cargas.slice(0, 12).map(function(c){ return sbGet("v_preventivos?select=*&periodo=eq." + c.periodo).then(function(d){ return [c.periodo, d]; }); });
+    return Promise.all(pend).then(function(r){ _mesesCmp = {}; r.forEach(function(x){ _mesesCmp[x[0]] = x[1]; }); return _mesesCmp; });
+  }
+  function abrirComparar(){
+    if(!ERP.esAdmin()) return;
+    var host = $("cmpHost"); host.hidden = false; host.textContent = "Cargando los meses para comparar…";
+    cargarMesesCmp().then(function(M){
+      var cedOp = CEDIS_ORDER.map(function(c){ return { k:c, label:cedisName(c) }; });
+      var perOp = cargas.slice(0, 12).map(function(c){ return { k:c.periodo, label:periodoLabel(c.periodo) }; });
+      var mesActual = $("fMes").value || (cargas[0] && cargas[0].periodo);
+      var p1 = function(v){ return (v * 100).toFixed(1) + "%"; }, pts = function(v){ return (v * 100).toFixed(1) + " pts"; };
+      $("content").hidden = true; document.querySelector(".filterbar").hidden = true;
+      ERPCMP.panel({
+        host:host, titulo:"Comparar preventivos", csv:"preventivos_comparativo",
+        dims:[
+          { k:"cedis", label:"CEDIS", opciones:cedOp, def:CEDIS_ORDER.slice(), max:6, item:function(k){ return { label:cedisName(k), list:function(){ return (M[mesActual] || []).filter(function(r){ return r.cedis === k; }); } }; } },
+          { k:"zona", label:"Zonas", zona:true, item:function(k){ var z = ERPCMP.ZONAS[k]; return { label:z.nombre, sub:z.texto, list:function(){ return (M[mesActual] || []).filter(function(r){ return z.cedis.indexOf(ERPCMP.prefijo(r.cedis)) >= 0; }); } }; } },
+          { k:"mes", label:"Meses", opciones:perOp, def:perOp.slice(0, 2).map(function(o){ return o.k; }), max:6, item:function(k, o){ return { label:o.label, list:function(){ return (M[k] || []); } }; } }
+        ],
+        extra:function(box, rehacer){
+          var f = document.createElement("div"); f.className = "f"; f.innerHTML = '<label>Mes (para comparar CEDIS o zonas)</label>';
+          var sm = document.createElement("select"); sm.innerHTML = perOp.map(function(o){ return '<option value="' + esc(o.k) + '"' + (o.k === mesActual ? " selected" : "") + ">" + esc(o.label) + "</option>"; }).join("");
+          sm.onchange = function(){ mesActual = sm.value; rehacer(); }; f.appendChild(sm); box.appendChild(f);
+        },
+        calcular:function(it){
+          var a = agg(it.list()), d = {};
+          it.list().forEach(function(r){ if(r.estatus === "inhabilitado") return; var k = r.servicio || "—"; var x = d[k] || (d[k] = 0); if(r.estatus === "realizado") d[k] = x + 1; });
+          return { r:{ prog:a.prog, inh:a.inh, apl:a.apl, real:a.real, pct:a.pct, sinEv:a.sinEv, noReal:a.noReal, pend:a.pend, costo:a.costo, cpr:a.real ? a.costo / a.real : null }, d:d };
+        },
+        resumen:[
+          { k:"prog", label:"Servicios programados", fmt:String }, { k:"inh", label:"Inhabilitados", fmt:String, sinMax:true }, { k:"apl", label:"Aplicables", fmt:String },
+          { k:"real", label:"Realizados", fmt:String }, { k:"pct", label:"% de cumplimiento", fmt:p1, fmtDif:pts, sinMax:true },
+          { k:"sinEv", label:"Sin evidencia", fmt:String, sinMax:true }, { k:"noReal", label:"No realizados", fmt:String, sinMax:true }, { k:"pend", label:"Pendientes", fmt:String, sinMax:true },
+          { k:"costo", label:"Costo real (SAP)", fmt:money }, { k:"cpr", label:"Costo por servicio realizado", fmt:money }
+        ],
+        barras:[{ k:"pct", label:"% de cumplimiento" }], barrasTitulo:"Cumplimiento de preventivos", fmtBarra:p1, fmtDef:String,
+        desglose:{ titulo:"Servicios realizados", col:"Servicio", fmt:String, etiqueta:function(k){ var m = SERVICIOS.filter(function(x){ return x[0] === k; })[0]; return m ? m[1] : k; } },
+        salir:function(){ host.hidden = true; host.textContent = ""; $("content").hidden = false; document.querySelector(".filterbar").hidden = false; }
+      });
+    }).catch(function(e){ host.textContent = "No se pudieron leer los meses: " + e.message; });
+  }
+  if($("bCmp")) $("bCmp").addEventListener("click", abrirComparar);
 
   refreshCedisOptions();
   init();

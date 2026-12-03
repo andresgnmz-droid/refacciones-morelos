@@ -115,7 +115,7 @@
       <div class="f"><label for="fDesde">Periodo · desde</label><select id="fDesde"></select></div>
       <div class="f"><label for="fHasta">Periodo · hasta</label><select id="fHasta"></select></div>
       <div class="f"><button class="btn ghost" id="bCsv" type="button" style="width:100%">Descargar Excel (CSV)</button></div>
-      <div class="f"><button class="btn" id="bCmp" type="button" style="width:100%">Comparar</button></div>
+      <div class="f solo-admin"><button class="btn" id="bCmp" type="button" style="width:100%">Comparar</button></div>
     </div>
   </div>
   <div class="card" id="cmp" hidden></div>
@@ -597,6 +597,7 @@ function cmpDefecto(c){
   else { var m = S.hasta; c.per = [{ d:m, h:m }, m > 1 ? { d:m - 1, h:m - 1 } : { d:1, h:1 }]; }
 }
 function entrarCmp(){
+  if(!ERP.esAdmin()) return;
   S.cmp = { dim:"cedis", sel:[], per:[], clase:"", ver:"real" };
   cmpDefecto(S.cmp);
   cargarUnidades().then(function(){ pintar(); });
@@ -816,7 +817,7 @@ function arrancarVista(){
         .catch(function(e){ $("cuerpo").textContent = "No se pudo leer el año: " + e.message; });
     });
     $("bCsv").addEventListener("click", descargar);
-    $("bCmp").addEventListener("click", entrarCmp);
+    if($("bCmp")) $("bCmp").addEventListener("click", entrarCmp);
   }).catch(function(e){
     var c = el("p", "msg err", "No se pudieron leer los gastos: " + e.message); $("vista").insertBefore(c, $("cFiltros"));
   });
