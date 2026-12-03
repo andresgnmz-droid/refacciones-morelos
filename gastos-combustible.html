@@ -6,6 +6,7 @@
 <title>Gasto de combustible</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <script src="erp-auth.js"></script>
+<script src="comparar-lib.js"></script>
 <script src="gastos-lib.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -109,8 +110,11 @@
       <div class="f"><label for="fCedis">CEDIS</label><select id="fCedis"></select></div>
       <div class="f"><label for="fDesde">Periodo · desde</label><select id="fDesde"></select></div>
       <div class="f"><label for="fHasta">Periodo · hasta</label><select id="fHasta"></select></div>
+      <div class="f solo-admin"><button class="btn" id="bCmp" type="button" style="width:100%">Comparar</button></div>
     </div>
   </div>
+  <div class="card" id="cmp" hidden></div>
+  <div id="cmpOut" hidden></div>
   <div class="kpi-row" id="kpis"></div>
   <div class="stabs" id="tabs"></div>
   <div id="cuerpo"></div>
@@ -338,6 +342,86 @@ function vistaUnidad(root, A){
   }).catch(function(e){ zona.textContent = "No se pudo leer el detalle: " + e.message; });
 }
 
+/* ===== COMPARAR (solo administrador): CEDIS, zonas o periodos lado a lado, en litros y pesos ===== */
+var CMP_DIMS = [["cedis", "CEDIS"], ["zona", "Zonas"], ["periodo", "Periodos"]];
+function agregarCmp(it){
+  var A = { comb:{}, real:0, plan:0, lit:0, planL:0 }, m;
+  function g(k){ return A.comb[k] || (A.comb[k] = { real:0, lit:0, plan:0, planL:0 }); }
+  D.real.forEach(function(r){
+    if(!it.ok(r[0].slice(0, 3)) || r[2] < it.d || r[2] > it.h || esAparte(r[0], r[1])) return;
+    g(r[1]).real += r[3]; g(r[1]).lit += r[4]; A.real += r[3]; A.lit += r[4];
+  });
+  D.plan.forEach(function(p){ if(!it.ok(p[0].slice(0, 3))) return; for(m = it.d; m <= it.h; m++){ g(p[1]).plan += p[1 + m]; A.plan += p[1 + m]; } });
+  (D.plan_l || []).forEach(function(p){ if(!it.ok(p[0].slice(0, 3))) return; for(m = it.d; m <= it.h; m++){ g(p[1]).planL += p[1 + m]; A.planL += p[1 + m]; } });
+  return A;
+}
+function selOpc(opciones, valor, cb){ var s = el("select"); opciones.forEach(function(o){ var x = el("option", "", o[1]); x.value = o[0]; s.appendChild(x); }); s.value = valor; s.addEventListener("change", function(){ cb(this.value); }); return s; }
+function campoCmp(l, n){ var f = el("div", "f"); f.appendChild(el("label", "", l)); f.appendChild(n); return f; }
+function pintarCmp(){
+  var c = S.cmp, box = $("cmp"), out = $("cmpOut"), i;
+  ["cFiltros", "kpis", "tabs", "cuerpo"].forEach(function(x){ $(x).hidden = true; });
+  box.hidden = false; out.hidden = false; box.textContent = ""; out.textContent = "";
+  var top = el("div", "row"); top.style.alignItems = "center"; top.appendChild(el("h3", "", "Comparar")); top.appendChild(el("div", "grow"));
+  var bv = el("button", "btn ghost sm", "Volver a la vista normal"); bv.type = "button";
+  bv.addEventListener("click", function(){ S.cmp = null; box.hidden = true; out.hidden = true; ["cFiltros", "kpis", "tabs", "cuerpo"].forEach(function(x){ $(x).hidden = false; }); pintar(); });
+  top.appendChild(bv); box.appendChild(top);
+  var dims = el("div", "stabs");
+  CMP_DIMS.forEach(function(d){ var b = el("button", c.dim === d[0] ? "on" : "", d[1]); b.type = "button";
+    b.addEventListener("click", function(){ c.dim = d[0]; c.sel = d[0] === "cedis" ? Object.keys(CEDIS) : (d[0] === "zona" ? ["soler", "muniz"] : []); c.per = d[0] === "periodo" ? [{ d:S.hasta, h:S.hasta }, { d:Math.max(1, S.hasta - 1), h:Math.max(1, S.hasta - 1) }] : []; pintar(); }); dims.appendChild(b); });
+  box.appendChild(campoCmp("Comparar por", dims));
+  var meses = MESL.map(function(m, k){ return [String(k + 1), m.charAt(0).toUpperCase() + m.slice(1)]; });
+  if(c.dim === "cedis"){ var h = el("div"); ERPCMP.chips(h, Object.keys(CEDIS).map(function(k){ return { k:k, label:CEDIS[k] }; }), c.sel, 6, function(){ pintar(); }); box.appendChild(campoCmp("CEDIS a comparar (2 a 6)", h)); }
+  else if(c.dim === "zona") box.appendChild(el("p", "sub", ERPCMP.ZONAS.soler.nombre + " (" + ERPCMP.ZONAS.soler.texto + ") contra " + ERPCMP.ZONAS.muniz.nombre + " (" + ERPCMP.ZONAS.muniz.texto + ")."));
+  else {
+    c.per.forEach(function(p, k){ var fr = el("div", "filtros");
+      fr.appendChild(campoCmp("Periodo " + (k + 1) + " · desde", selOpc(meses, String(p.d), function(v){ p.d = +v; if(p.h < p.d) p.h = p.d; pintar(); })));
+      fr.appendChild(campoCmp("Periodo " + (k + 1) + " · hasta", selOpc(meses, String(p.h), function(v){ p.h = +v; if(p.d > p.h) p.d = p.h; pintar(); })));
+      if(c.per.length > 2){ var q = el("button", "btn ghost sm", "Quitar"); q.type = "button"; q.addEventListener("click", function(){ c.per.splice(k, 1); pintar(); }); fr.appendChild(campoCmp(" ", q)); }
+      box.appendChild(fr); });
+    if(c.per.length < 4){ var ad = el("button", "btn ghost sm", "Agregar otro periodo"); ad.type = "button"; ad.addEventListener("click", function(){ c.per.push({ d:S.hasta, h:S.hasta }); pintar(); }); box.appendChild(ad); }
+  }
+  if(c.dim !== "periodo"){
+    var fl = el("div", "filtros");
+    fl.appendChild(campoCmp("Periodo · desde", selOpc(meses, String(S.desde), function(v){ S.desde = +v; if(S.hasta < S.desde) S.hasta = S.desde; pintar(); })));
+    fl.appendChild(campoCmp("Periodo · hasta", selOpc(meses, String(S.hasta), function(v){ S.hasta = +v; if(S.desde > S.hasta) S.desde = S.hasta; pintar(); })));
+    box.appendChild(fl);
+  }
+  var items;
+  if(c.dim === "cedis") items = c.sel.map(function(k){ return { label:CEDIS[k], sub:k, ok:function(x){ return x === k; }, d:S.desde, h:S.hasta }; });
+  else if(c.dim === "zona") items = c.sel.map(function(k){ var z = ERPCMP.ZONAS[k]; return { label:z.nombre, sub:z.texto, ok:function(x){ return z.cedis.indexOf(x) >= 0; }, d:S.desde, h:S.hasta }; });
+  else items = c.per.map(function(p){ return { label:p.d === p.h ? MESL[p.d - 1].charAt(0).toUpperCase() + MESL[p.d - 1].slice(1) : MES3[p.d - 1] + " a " + MES3[p.h - 1], sub:"", ok:function(){ return !S.cedis || true; }, d:p.d, h:p.h }; });
+  if(c.dim === "periodo" && S.cedis) items.forEach(function(it){ it.ok = function(x){ return x === S.cedis; }; });
+  if(items.length < 2){ out.appendChild(el("div", "aviso", "Elige al menos 2 elementos para comparar.")); return; }
+  var ag = items.map(agregarCmp), cab = items.map(function(it){ return { label:it.label }; });
+  var cb = el("div", "card"); cb.appendChild(el("h3", "", "Litros gastados contra presupuesto"));
+  var bx = el("div"); bx.innerHTML = ERPCMP.barras(items, [{ label:"Litros gastados", vals:ag.map(function(a){ return a.lit; }) }, { label:"Litros presupuestados", vals:ag.map(function(a){ return a.planL || null; }) }], function(v){ return lts(v) + " L"; });
+  cb.appendChild(bx); out.appendChild(cb);
+  var dv = function(v){ return v > 0.005 ? "pos" : (v < -0.005 ? "neg" : ""); };
+  var filas = [
+    { cols:["Litros gastados"], vals:ag.map(function(a){ return a.lit; }), fmt:lts },
+    { cols:["Litros presupuestados"], vals:ag.map(function(a){ return a.planL || null; }), fmt:lts },
+    { cols:["Desfase en litros"], vals:ag.map(function(a){ return a.planL ? a.lit - a.planL : null; }), fmt:lts, cls:dv, sinMax:true },
+    { cols:["Desfase %"], vals:ag.map(function(a){ return a.planL ? (a.lit - a.planL) / a.planL * 100 : null; }), fmt:pct, fmtDif:function(v){ return v.toFixed(1) + " pts"; }, cls:dv, sinMax:true },
+    { cols:["Precio por litro"], vals:ag.map(function(a){ return a.lit ? a.real / a.lit : null; }), fmt:function(v){ return "$" + fmt.format(v); } },
+    { cols:["Gastado (pesos)"], vals:ag.map(function(a){ return a.real; }), fmt:pesos },
+    { cols:["Presupuesto (pesos)"], vals:ag.map(function(a){ return a.plan || null; }), fmt:pesos },
+    { cols:["Desviación en pesos"], vals:ag.map(function(a){ return a.plan ? a.real - a.plan : null; }), fmt:pesos, cls:dv, sinMax:true }
+  ];
+  var cr = el("div", "card"); cr.appendChild(el("h3", "", "Resumen")); cr.appendChild(ERPCMP.tabla(cab, filas, { fijas:["Concepto"], fmt:lts })); out.appendChild(cr);
+  var des = ORDEN_CLASES.filter(function(k){ return ag.some(function(a){ return a.comb[k] && (a.comb[k].lit || a.comb[k].planL); }); }).map(function(k){
+    return { cols:[CLASES[k] || k], vals:ag.map(function(a){ return a.comb[k] ? a.comb[k].lit : 0; }), fmt:lts };
+  });
+  var cd = el("div", "card"); cd.appendChild(el("h3", "", "Litros por combustible"));
+  cd.appendChild(ERPCMP.tabla(cab, des, { fijas:["Combustible"], fmt:lts }));
+  cd.appendChild(el("p", "sub", "No incluye la gasolina cargada a centros de gas LP (va aparte). Rojo es consumo por encima del presupuesto; verde, por debajo."));
+  out.appendChild(cd);
+  var xf = [["Comparativo de combustible"], ["Concepto"].concat(items.map(function(it){ return it.label; }))];
+  filas.concat(des).forEach(function(f){ xf.push([f.cols[0]].concat(f.vals.map(function(v){ return v == null ? "" : Math.round(v * 100) / 100; }))); });
+  var bd = el("button", "btn ghost", "Descargar Excel (CSV)"); bd.type = "button";
+  bd.addEventListener("click", function(){ var t = "﻿" + xf.map(function(r){ return r.map(function(x){ return '"' + String(x).replace(/"/g, '""') + '"'; }).join(","); }).join("\r\n"); var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t], { type:"text/csv;charset=utf-8" })); a.download = "combustible_comparativo.csv"; a.click(); });
+  out.appendChild(bd);
+}
+
 function pintarPie(){
   var c = D.carga, p = $("pie");
   if(!c){ p.textContent = ""; return; }
@@ -345,6 +429,7 @@ function pintarPie(){
   p.textContent = "Último movimiento cargado: " + f + (D.detalle ? "" : " · Totales por mes y centro (el detalle por unidad llega al subir los archivos de SAP)") + ". El mes es el de la fecha de contabilización.";
 }
 function pintar(){
+  if(S.cmp) return pintarCmp();
   var A = agregar(); pintarKpis(A);
   var t = $("tabs"); t.textContent = "";
   VISTAS.forEach(function(v){ var b = el("button", S.vista === v[0] ? "on" : "", v[1]); b.type = "button"; b.addEventListener("click", function(){ S.vista = v[0]; pintar(); }); t.appendChild(b); });
@@ -362,6 +447,7 @@ function arrancarVista(){
     $("fCedis").addEventListener("change", function(){ S.cedis = this.value; pintar(); });
     $("fDesde").addEventListener("change", function(){ S.desde = +this.value; if(S.hasta < S.desde) S.hasta = S.desde; pintarFiltros(); pintar(); });
     $("fHasta").addEventListener("change", function(){ S.hasta = +this.value; if(S.desde > S.hasta) S.desde = S.hasta; pintarFiltros(); pintar(); });
+    if($("bCmp")) $("bCmp").addEventListener("click", function(){ if(!ERP.esAdmin()) return; S.cmp = { dim:"cedis", sel:Object.keys(CEDIS), per:[] }; pintar(); });
     $("fAnio").addEventListener("change", function(){ var a = +this.value; cargarDatos(a).then(function(){ S.desde = 1; S.hasta = mesDefecto(); pintarFiltros(); pintarPie(); pintar(); }); });
   }).catch(function(e){ vista.insertBefore(el("p", "msg err", "No se pudo leer el gasto de combustible: " + e.message), $("cFiltros")); });
 }

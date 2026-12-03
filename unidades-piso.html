@@ -2,6 +2,7 @@
 </head><body>
 <title>Unidades en piso</title>
 <script src="erp-auth.js"></script>
+<script src="comparar-lib.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Concepto: tablero de taller. Franja de estado por unidad, tipografía semicondensada tipo rotulación vehicular, datos en mono. */
@@ -362,7 +363,7 @@ function kpi(){
 }
 function tabs(){
   const na=allAlerts().length;
-  const t=[["unidades","Unidades"],["proceso","Proceso"],["zonas","Zonas"],["gantt","Gantt"],["refs","Refacciones"],["surtido","Material surtido"],["mec","Mecánicos"],["alertas","Alertas"+(na?` <span class="cnt">${na}</span>`:"")],["hist","Histórico"],["notas","Reglas y pendientes"]];
+  const t=[["unidades","Unidades"],["proceso","Proceso"],["zonas","Zonas"],["gantt","Gantt"],["refs","Refacciones"],["surtido","Material surtido"],["mec","Mecánicos"],["alertas","Alertas"+(na?` <span class="cnt">${na}</span>`:"")],["hist","Histórico"],["notas","Reglas y pendientes"]].concat(window.ERP&&ERP.esAdmin&&ERP.esAdmin()?[["comparar","Comparar"]]:[]);
   const el=document.getElementById("tabs");
   el.innerHTML=t.map(([k,l])=>`<button class="tab" role="tab" data-t="${k}" aria-selected="${tab===k}">${l}</button>`).join("");
   el.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
@@ -690,10 +691,44 @@ function vNotas(){
    <li>Valores del motivo de espera: Refacción, Mano de obra, Servicio externo, Diagnóstico, Gestoría, Corralón y Otro.</li>
    <li>Fechas capturadas, motivos, umbrales y cortes se guardan solo en este navegador. Las salidas de taller sí se comparten. En el ERP todo iría a Supabase.</li></ul></section></div>`;
 }
+/* ---------- COMPARAR (solo administrador): CEDIS o zonas lado a lado ---------- */
+function vComparar(){return'<div id="cmpHost"></div>'}
+function montarComparar(){
+  const host=document.getElementById("cmpHost");if(!host)return;
+  const opc=CEDIS_ALL.map(c=>({k:c,label:c}));
+  const p1=v=>v.toFixed(1)+"%",pts=v=>v.toFixed(1)+" pts",dd1=v=>v+" d";
+  ERPCMP.panel({
+    host,titulo:"Comparar unidades en piso",csv:"unidades_en_piso_comparativo",
+    dims:[
+      {k:"cedis",label:"CEDIS",opciones:opc,def:CEDIS_ALL.slice(),max:6,item:k=>({label:k,cedis:[k]})},
+      {k:"zona",label:"Zonas",zona:true,item:k=>{const z=k==="soler"?ZONAS.JUAN:ZONAS.DAVID;return{label:z.n+" · "+z.resp,sub:z.cedis.join(", "),cedis:z.cedis}}}
+    ],
+    calcular:it=>{
+      const cs=it.cedis,act=UNITS.filter(u=>!u.salio&&cs.includes(u.cedis)),mec=act.filter(u=>!u.adm),tr=act.filter(u=>u.adm);
+      const flota=cs.reduce((s,c)=>s+(DATA.flota[c]||0),0),ds=mec.map(u=>u.days).filter(x=>x!=null);
+      const sal=UNITS.filter(u=>u.salio&&cs.includes(u.cedis)),d={};
+      act.forEach(u=>{d[u.state]=(d[u.state]||0)+1});
+      return{r:{flota,piso:act.length,mec:mec.length,tr:tr.length,dispT:flota?(1-act.length/flota)*100:null,dispM:flota?(1-mec.length/flota)*100:null,
+        med:median(ds),p30:ds.length?ds.filter(x=>x>30).length/ds.length*100:null,sinSol:mec.filter(u=>u.state==="sin").length,ok:mec.filter(u=>u.state==="ok").length,
+        sal:sal.length,salMed:median(sal.map(u=>u.days)),alert:act.reduce((s,u)=>s+u.alerts.length,0)},d};
+    },
+    resumen:[
+      {k:"flota",label:"Flota",fmt:String,sinMax:true},{k:"piso",label:"Unidades en piso",fmt:String},{k:"mec",label:"En piso por mecánica",fmt:String},{k:"tr",label:"Detenidas por trámite",fmt:String},
+      {k:"dispT",label:"Disponibilidad total",fmt:p1,fmtDif:pts,sinMax:true},{k:"dispM",label:"Disponibilidad sin trámites",fmt:p1,fmtDif:pts,sinMax:true},
+      {k:"med",label:"Mediana en piso (mecánicas)",fmt:dd1},{k:"p30",label:"% con más de 30 días",fmt:p1,fmtDif:pts,cls:v=>v>0?"pos":""},
+      {k:"sinSol",label:"Sin material solicitado",fmt:String},{k:"ok",label:"Material completo",fmt:String,sinMax:true},
+      {k:"sal",label:"Ya salieron",fmt:String,sinMax:true},{k:"salMed",label:"Mediana de días de las que salieron",fmt:dd1},{k:"alert",label:"Alertas activas",fmt:String}
+    ],
+    barras:[{k:"piso",label:"Unidades en piso"}],barrasTitulo:"Unidades en piso",fmtBarra:String,fmtDef:String,
+    desglose:{titulo:"Estado del material de las unidades en piso",col:"Estado",fmt:String,etiqueta:k=>UST[k]||k},
+    salir:()=>{tab="unidades";render()}
+  });
+}
 function render(){
   recompute();head();kpi();tabs();
   const v=document.getElementById("view");
-  v.innerHTML=({unidades:vUnidades,proceso:vProceso,zonas:vZonas,gantt:vGantt,refs:vRefs,surtido:vSurtido,mec:vMec,alertas:vAlertas,hist:vHist,notas:vNotas})[tab]();
+  v.innerHTML=({unidades:vUnidades,proceso:vProceso,zonas:vZonas,gantt:vGantt,refs:vRefs,surtido:vSurtido,mec:vMec,alertas:vAlertas,hist:vHist,notas:vNotas,comparar:vComparar})[tab]();
+  if(tab==="comparar")montarComparar();
   v.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{fEstado=b.dataset.e;render()});
   v.querySelectorAll("[data-l]").forEach(b=>b.onclick=()=>{fLinea=b.dataset.l;render()});
   v.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{fClase=b.dataset.c;render()});

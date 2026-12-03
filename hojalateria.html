@@ -108,6 +108,7 @@
 </style>
 <script src="erp-auth.js"></script>
 <script src="correctivos-lib.js"></script>
+<script src="comparar-lib.js"></script>
 <script>if(/[?&]modo=carga/.test(location.search))document.documentElement.classList.add("modo-carga");</script>
 <style>html:not(.modo-carga) .tab-btn[data-tab="actualizar"]{display:none !important}html.modo-carga .tab-btn,html.modo-carga .hero{display:none !important}</style>
 <link rel="stylesheet" href="erp-tema.css">
@@ -125,6 +126,7 @@
     <button class="tab-btn" data-tab="remo">Remo</button>
     <button class="tab-btn" data-tab="remomov">Materiales</button>
     <button class="tab-btn" data-tab="actualizar">Actualizar</button>
+    <button class="tab-btn solo-admin" data-tab="comparar">Comparar</button>
   </div>
 
   <!-- ========== RESUMEN ========== -->
@@ -210,6 +212,8 @@
   </div>
 
   <!-- ========== ACTUALIZAR ========== -->
+  <div class="tab-panel solo-admin" id="panel-comparar"><div id="cmpHost"></div></div>
+
   <div class="tab-panel" id="panel-actualizar">
     <div class="card">
       <div class="card-head">
@@ -364,6 +368,39 @@
     populateRemoFilters();
     renderRemoTable();
     renderRemomov();
+    renderComparar();
+  }
+
+  // COMPARAR (solo administrador): CEDIS o zonas lado a lado — avance del cronograma y gasto de remosamiento
+  function renderComparar(){
+    var host = document.getElementById("cmpHost"); if(!host || !ERP.esAdmin()) return;
+    var opc = CEDIS_ORDER.map(function(c){ return { k:c, label:c }; });
+    ERPCMP.panel({
+      host:host, titulo:"Comparar hojalatería y pintura", csv:"hojalateria_comparativo",
+      dims:[
+        { k:"cedis", label:"CEDIS", opciones:opc, def:CEDIS_ORDER.slice(), max:6, item:function(k){ return { label:k, ok:function(c){ return c === k; } }; } },
+        { k:"zona", label:"Zonas", zona:true, item:function(k){ var z = ERPCMP.ZONAS[k]; return { label:z.nombre, sub:z.texto, ok:function(c){ return z.cedis.indexOf(ERPCMP.prefijo(c)) >= 0; } }; } }
+      ],
+      calcular:function(it){
+        var cr = state.cronograma.filter(function(r){ return it.ok(r.cedis); });
+        var rm = state.remo.filter(function(r){ return it.ok(bodegaFromEconomico(r.economico)); });
+        var real = cr.filter(function(r){ return r.estatus === "REALIZADO"; }).length;
+        function sm(a){ return a.reduce(function(x, r){ return x + Number(r.costo_real || 0); }, 0); }
+        var o1 = rm.filter(function(r){ return r.clase_orden === "OM01"; }), o12 = rm.filter(function(r){ return r.clase_orden === "OM12"; });
+        var tot = sm(rm), d = {};
+        cr.forEach(function(r){ var o = r.operacion || "Sin operación"; d[o] = (d[o] || 0) + 1; });
+        return { r:{ prog:cr.length, real:real, falt:cr.length - real, avance:cr.length ? real / cr.length * 100 : null, ord:rm.length, gasto:tot, om01:sm(o1), om12:sm(o12), prom:rm.length ? tot / rm.length : null }, d:d };
+      },
+      resumen:[
+        { k:"prog", label:"Unidades programadas", fmt:String }, { k:"real", label:"Realizadas", fmt:String }, { k:"falt", label:"Pendientes", fmt:String, sinMax:true },
+        { k:"avance", label:"% de avance", fmt:function(v){ return v.toFixed(1) + "%"; }, fmtDif:function(v){ return v.toFixed(1) + " pts"; }, sinMax:true },
+        { k:"ord", label:"Órdenes de remosamiento", fmt:String }, { k:"gasto", label:"Gasto de remosamiento", fmt:money }, { k:"om01", label:"Gasto OM01 (presupuesto)", fmt:money },
+        { k:"om12", label:"Gasto OM12 (proyectos especiales)", fmt:money }, { k:"prom", label:"Gasto promedio por orden", fmt:money }
+      ],
+      barras:[{ k:"prog", label:"Programadas" }, { k:"real", label:"Realizadas" }], barrasTitulo:"Avance del cronograma", fmtBarra:String, fmtDef:String,
+      desglose:{ titulo:"Unidades programadas por operación", col:"Operación", fmt:String },
+      salir:function(){ var b = document.querySelector('.tab-btn[data-tab="resumen"]'); if(b) b.click(); renderComparar(); }
+    });
   }
 
   // ================= RESUMEN =================

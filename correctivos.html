@@ -4,6 +4,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <script src="erp-auth.js"></script>
 <script src="correctivos-lib.js"></script>
+<script src="comparar-lib.js"></script>
 <style>
   :root{--ink:#142433;--ink-soft:#48607A;--ink-faint:#7C93A6;--bg:#EEF2F5;--surface:#FFFFFF;--surface-alt:#E4EAEF;--border:#D3DCE3;--accent:#0E7C86;--accent-ink:#FFFFFF;--accent-soft:#DCEEF0;--shadow:0 1px 2px rgba(20,36,51,.06),0 4px 14px rgba(20,36,51,.07);}
   @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#E7EDF2;--ink-soft:#9AB0C2;--ink-faint:#7C93A6;--bg:#0F1620;--surface:#182230;--surface-alt:#1F2C3C;--border:#2B3B4D;--accent:#35B6C2;--accent-ink:#06232A;--accent-soft:#163238;--shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.35);color-scheme:dark;}}
@@ -48,7 +49,7 @@
 (function(){
   "use strict";
   var $v = document.getElementById("vista");
-  var D = null, mes = "", cedis = "", q = "", ordenAbierta = null, unidadAbierta = null;
+  var D = null, mes = "", cedis = "", q = "", ordenAbierta = null, unidadAbierta = null, cmpAbierto = false;
   var MESES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
   function esc(s){ return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
   function money(n){ return "$" + Number(n || 0).toLocaleString("es-MX", { maximumFractionDigits:0 }); }
@@ -83,7 +84,46 @@
     return h;
   }
 
+  // COMPARAR (solo administrador): CEDIS, zonas o meses lado a lado
+  function pintarComparar(){
+    $v.innerHTML = '<div id="cmpHost"></div>';
+    var cedOp = window.CORR.CEDIS.map(function(c){ return { k:c, label:c }; });
+    var mesOp = D.meses.map(function(m){ return { k:m, label:etMes(m) }; });
+    var base = function(ok){ return D.lineas.filter(function(l){ return l.clase === "OM01" && ok(l); }); };
+    ERPCMP.panel({
+      host:document.getElementById("cmpHost"), titulo:"Comparar correctivos", csv:"correctivos_comparativo",
+      dims:[
+        { k:"cedis", label:"CEDIS", opciones:cedOp, def:cedOp.map(function(o){ return o.k; }), max:6, item:function(k){ return { label:k, ok:function(l){ return l.cedis === k && (!mes || l.mes === mes); } }; } },
+        { k:"zona", label:"Zonas", zona:true, item:function(k){ var z = ERPCMP.ZONAS[k]; return { label:z.nombre, sub:z.texto, ok:function(l){ return z.cedis.indexOf(ERPCMP.prefijo(l.cedis)) >= 0 && (!mes || l.mes === mes); } }; } },
+        { k:"mes", label:"Meses", opciones:mesOp, def:mesOp.slice(-2).map(function(o){ return o.k; }), max:6, item:function(k, o){ return { label:o.label, ok:function(l){ return l.mes === k && (!cedis || l.cedis === cedis); } }; } }
+      ],
+      extra:function(box, rehacer){
+        var f = document.createElement("div"); f.className = "f"; f.innerHTML = '<label>Mes (para comparar CEDIS o zonas)</label>';
+        var sm = document.createElement("select"); sm.innerHTML = '<option value="">Todos los meses</option>' + D.meses.map(function(m){ return '<option value="'+m+'"'+(m===mes?' selected':'')+'>'+etMes(m)+'</option>'; }).join("");
+        sm.onchange = function(){ mes = sm.value; rehacer(); }; f.appendChild(sm);
+        var f2 = document.createElement("div"); f2.className = "f"; f2.innerHTML = '<label>CEDIS (para comparar meses)</label>';
+        var sc = document.createElement("select"); sc.innerHTML = '<option value="">Todos los CEDIS</option>' + window.CORR.CEDIS.map(function(c){ return '<option'+(c===cedis?' selected':'')+'>'+c+'</option>'; }).join("");
+        sc.onchange = function(){ cedis = sc.value; rehacer(); }; f2.appendChild(sc);
+        box.appendChild(f); box.appendChild(f2);
+      },
+      calcular:function(it){
+        var L = base(it.ok), tot = sumar(L), ord = {}, uni = {}, d = {};
+        L.forEach(function(l){ ord[l.orden] = 1; if(l.equipo) uni[l.equipo] = 1; var k = String(l.material) + "|" + (l.texto || ""); d[k] = (d[k] || 0) + l.importe; });
+        var n = Object.keys(ord).length, nu = Object.keys(uni).length;
+        return { r:{ gasto:tot, ordenes:n, promedio:n ? tot / n : null, unidades:nu, porUnidad:nu ? tot / nu : null }, d:d };
+      },
+      resumen:[
+        { k:"gasto", label:"Gasto total", fmt:money }, { k:"ordenes", label:"Órdenes con gasto", fmt:int }, { k:"promedio", label:"Gasto promedio por orden", fmt:money },
+        { k:"unidades", label:"Unidades atendidas", fmt:int }, { k:"porUnidad", label:"Gasto por unidad atendida", fmt:money }
+      ],
+      barras:[{ k:"gasto", label:"Gasto" }], barrasTitulo:"Gasto de correctivos", fmtBarra:money, fmtDef:money,
+      desglose:{ titulo:"En qué se gastó (material y servicios)", col:"Material", fmt:money2, max:25, etiqueta:function(k){ var p = k.split("|"); return (p[1] || "") + (p[0] && p[0] !== "undefined" ? " · " + p[0] : ""); } },
+      salir:function(){ cmpAbierto = false; pintar(); }
+    });
+  }
+
   function pintar(){
+    if(cmpAbierto) return pintarComparar();
     if(ordenAbierta) return pintarOrden();
     if(unidadAbierta !== null) return pintarUnidad();
     var L = filtradas(), total = sumar(L);
@@ -93,7 +133,7 @@
     h += avisoCuadre();
     h += '<div class="fbar"><select id="fMes"><option value="">Todos los meses</option>' + D.meses.map(function(m){ return '<option value="'+m+'"'+(m===mes?' selected':'')+'>'+etMes(m)+'</option>'; }).join("") + '</select>' +
          '<select id="fCed"><option value="">Todos los CEDIS</option>' + window.CORR.CEDIS.map(function(c){ return '<option'+(c===cedis?' selected':'')+'>'+c+'</option>'; }).join("") + '</select>' +
-         '<input type="search" id="fQ" placeholder="Buscar orden, unidad o texto" value="'+esc(q)+'"></div>';
+         '<input type="search" id="fQ" placeholder="Buscar orden, unidad o texto" value="'+esc(q)+'">' + (ERP.esAdmin() ? '<button class="btn" id="bCmp" type="button">Comparar</button>' : '') + '</div>';
     h += '<div class="kpi-row">' +
       '<div class="kpi"><span class="l">Órdenes con gasto</span><span class="v">'+int(nOrd)+'</span><span class="s">'+(mes?etMes(mes):'todo el periodo cargado')+'</span></div>' +
       '<div class="kpi"><span class="l">Gasto total</span><span class="v">'+money(total)+'</span><span class="s">material y servicios del mes</span></div>' +
@@ -119,6 +159,7 @@
     if(D.meta) document.getElementById("meta").textContent = D.meta;
     document.getElementById("fMes").onchange = function(e){ mes = e.target.value; pintar(); };
     document.getElementById("fCed").onchange = function(e){ cedis = e.target.value; pintar(); };
+    var bc = document.getElementById("bCmp"); if(bc) bc.onclick = function(){ cmpAbierto = true; pintar(); window.scrollTo(0,0); };
     var fq = document.getElementById("fQ");
     fq.oninput = function(e){ q = e.target.value.trim().toLowerCase(); var pos = e.target.selectionStart; pintar(); var n = document.getElementById("fQ"); n.focus(); try{ n.setSelectionRange(pos,pos); }catch(x){} };
     Array.prototype.forEach.call($v.querySelectorAll("tr.cl[data-o]"), function(tr){ tr.onclick = function(){ ordenAbierta = tr.getAttribute("data-o"); pintar(); window.scrollTo(0,0); }; });

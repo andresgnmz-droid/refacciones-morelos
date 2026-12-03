@@ -397,7 +397,6 @@
     { id:"gasto-combustible", t:"Gasto de combustible", src:"gastos-combustible.html", m:"gasto_combustible", d:"Gasto real de diésel, gasolina y gas LP contra presupuesto, por CEDIS y mes; la gasolina cargada a centros de gas LP va aparte." },
     { id:"kilometraje", t:"Kilometraje", src:"km-bitacora.html", m:"gasto_combustible", d:"Km de la bitácora de rendimiento contra el que se sube a SAP, por unidad y día, para avisar de errores de captura." },
     { id:"cierre-mes", t:"Cierre de mes", src:"cierre-mes.html", m:"gasto_combustible", d:"Genera cada mes el reporte de rendimientos, el REND ANDRÉS y los desfasamientos de combustible a partir de los archivos de SAP; todo se procesa en tu equipo." },
-    { id:"combustible", t:"Combustible", m:"combustible", activo:false, d:"Rendimientos y cargas de combustible de la flota." },
   ];
   var VARIOS_ITEMS = [
     { id:"llantas", t:"Control de llantas", src:"llantas.html", m:"llantas", d:"Profundidad de llantas por unidad (cambio a 4 mm), proyección de cambios, pedido sugerido y emparejamiento de duales entre unidades." },
@@ -445,7 +444,7 @@
     // Direcciones de antes: #preventivos, #correctivos y #hojalateria ahora viven dentro de Mantenimiento.
     if(id === "preventivos" || id === "hojalateria"){ sub = id; id = "mantenimiento"; }
     else if(id === "correctivos"){ sub = "correctivos"; id = "mantenimiento"; }
-    if(id === "varios" && (sub === "carta-peticion" || sub === "gasto-combustible" || sub === "combustible")) id = "supervision";
+    if(id === "varios" && (sub === "carta-peticion" || sub === "gasto-combustible")) id = "supervision";
     if(!panels[id] || !panels[id].tab.visible()) { id = "inicio"; sub = ""; }
     TABS.forEach(function(t){ panels[t.id].node.hidden = (t.id !== id); });
     TABS.forEach(function(t){ panels[t.id].btn.classList.toggle("on", t.id === id); });
