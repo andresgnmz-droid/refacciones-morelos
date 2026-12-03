@@ -6,6 +6,7 @@
 <title>Gastos</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <script src="erp-auth.js"></script>
+<script src="comparar-lib.js"></script>
 <script src="gastos-lib.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -114,8 +115,11 @@
       <div class="f"><label for="fDesde">Periodo · desde</label><select id="fDesde"></select></div>
       <div class="f"><label for="fHasta">Periodo · hasta</label><select id="fHasta"></select></div>
       <div class="f"><button class="btn ghost" id="bCsv" type="button" style="width:100%">Descargar Excel (CSV)</button></div>
+      <div class="f"><button class="btn" id="bCmp" type="button" style="width:100%">Comparar</button></div>
     </div>
   </div>
+  <div class="card" id="cmp" hidden></div>
+  <div id="cmpOut" hidden></div>
 
   <div class="kpi-row" id="kpis"></div>
   <div class="stabs" id="tabs"></div>
@@ -535,6 +539,7 @@ function pintarPie(){
 }
 
 function pintar(){
+  if(S.cmp) return pintarCmp();
   pintarFiltros();
   if(S.vista === "area" && S.area) S.vista = "clase";
   if(S.vista === "cedis" && S.cedis) S.vista = "clase";
@@ -557,6 +562,212 @@ function pintar(){
   else vistaPartidas(cu);
   var sinPlan = !D.plan.some(function(r){ return pasa(r[0], r[1]); });
   if(sinPlan && D.real.length) cu.insertBefore(el("div", "aviso", "Esta selección todavía no tiene presupuesto cargado, por eso no se muestran desviaciones."), cu.firstChild);
+}
+
+/* =====================================================================================
+   COMPARAR: dos o más CEDIS, centros de coste, zonas o periodos, lado a lado.
+   La vista normal sigue siendo la de siempre; esto solo aparece al tocar "Comparar".
+   Respeta el área de arriba y el tipo de gasto; las cifras salen de los mismos datos (gastos_datos).
+   ===================================================================================== */
+var UNI;   // undefined = sin pedir · null = sin acceso al catálogo · { centro de coste: unidades activas }
+function cargarUnidades(){
+  if(UNI !== undefined) return Promise.resolve(UNI);
+  return ERP.rest("catalogo_unidades?select=centro_coste_mtto&activo=eq.true&limit=2000").then(function(r){
+    var m = {}; (r || []).forEach(function(x){ if(x.centro_coste_mtto) m[x.centro_coste_mtto] = (m[x.centro_coste_mtto] || 0) + 1; });
+    UNI = Object.keys(m).length ? m : null; return UNI;
+  }).catch(function(){ UNI = null; return null; });
+}
+var CMP_DIMS = [["cedis", "CEDIS"], ["ceco", "Centros de coste"], ["zona", "Zonas"], ["periodo", "Periodos"]];
+var CMP_VER = [["real", "Gastado"], ["plan", "Presupuesto"], ["dev", "Desviación $"], ["pct", "Desviación %"]];
+var MAXCMP = 6;
+
+function cmpCecos(){
+  var s = {}; D.real.forEach(function(r){ s[r[0]] = 1; }); D.plan.forEach(function(r){ s[r[0]] = 1; });
+  return Object.keys(s).filter(function(c){ return !S.area || areaDe(c) === S.area; }).sort();
+}
+function etRango(d, h){ return d === h ? MESL[d - 1].charAt(0).toUpperCase() + MESL[d - 1].slice(1) : MES3[d - 1] + " a " + MES3[h - 1]; }
+function cmpDefecto(c){
+  c.sel = []; c.per = [];
+  if(c.dim === "cedis") c.sel = listaCedis().slice(0, MAXCMP);
+  else if(c.dim === "ceco"){
+    var t = cmpCecos(), rep = t.filter(function(x){ return areaDe(x) === "0002"; });
+    c.sel = (S.area || rep.length < 2 ? t : rep).slice(0, MAXCMP);
+  }
+  else if(c.dim === "zona") c.sel = ["soler", "muniz"];
+  else { var m = S.hasta; c.per = [{ d:m, h:m }, m > 1 ? { d:m - 1, h:m - 1 } : { d:1, h:1 }]; }
+}
+function entrarCmp(){
+  S.cmp = { dim:"cedis", sel:[], per:[], clase:"", ver:"real" };
+  cmpDefecto(S.cmp);
+  cargarUnidades().then(function(){ pintar(); });
+}
+function salirCmp(){
+  S.cmp = null; S.exportar = null;
+  $("cmp").hidden = true; $("cmpOut").hidden = true;
+  ["cFiltros", "kpis", "tabs", "cuerpo"].forEach(function(i){ $(i).hidden = false; });
+  pintar();
+}
+
+// Elementos a comparar según la dimensión: { label, sub, ok(ceco), d, h }
+function cmpItems(c){
+  var areaOk = function(ce){ return !S.area || areaDe(ce) === S.area; };
+  if(c.dim === "cedis") return c.sel.map(function(x){ return { label:nombreCedis(x), sub:x, ok:function(ce){ return cedisDe(ce) === x && areaOk(ce); }, d:S.desde, h:S.hasta }; });
+  if(c.dim === "ceco") return c.sel.map(function(x){ return { label:nombreCeco(x), sub:x, ok:function(ce){ return ce === x; }, d:S.desde, h:S.hasta }; });
+  if(c.dim === "zona") return c.sel.map(function(x){ var z = ERPCMP.ZONAS[x]; return { label:z.nombre, sub:z.texto, ok:function(ce){ return z.cedis.indexOf(cedisDe(ce)) >= 0 && areaOk(ce); }, d:S.desde, h:S.hasta }; });
+  return c.per.map(function(p){ return { label:etRango(p.d, p.h), sub:"", ok:pasaCeco, d:p.d, h:p.h }; });
+}
+function cmpAgg(it, c){
+  var r = { real:{}, plan:{}, tReal:0, tPlan:0, anual:0, uni:null }, m;
+  D.real.forEach(function(x){
+    if(!it.ok(x[0]) || (c.clase && x[1] !== c.clase) || x[2] < it.d || x[2] > it.h) return;
+    r.real[x[1]] = (r.real[x[1]] || 0) + x[3]; r.tReal += x[3];
+  });
+  D.plan.forEach(function(x){
+    if(!it.ok(x[0]) || (c.clase && x[1] !== c.clase)) return;
+    for(m = 1; m <= 12; m++){ r.anual += x[1 + m]; if(m >= it.d && m <= it.h){ r.plan[x[1]] = (r.plan[x[1]] || 0) + x[1 + m]; r.tPlan += x[1 + m]; } }
+  });
+  if(UNI){ r.uni = 0; Object.keys(UNI).forEach(function(ce){ if(it.ok(ce)) r.uni += UNI[ce]; }); }
+  return r;
+}
+function cmpValor(ver, real, plan){
+  if(ver === "real") return real == null ? null : real;
+  if(ver === "plan") return plan ? plan : null;
+  if(!plan) return null;
+  return ver === "dev" ? (real || 0) - plan : ((real || 0) - plan) / plan * 100;
+}
+
+function selectEl(opciones, valor, alCambiar){
+  var s = el("select"); opciones.forEach(function(o){ var x = el("option", "", o[1]); x.value = o[0]; s.appendChild(x); });
+  s.value = valor; s.addEventListener("change", function(){ alCambiar(this.value); }); return s;
+}
+function campo(label, nodo){ var f = el("div", "f"); f.appendChild(el("label", "", label)); f.appendChild(nodo); return f; }
+
+function pintarCmp(){
+  var c = S.cmp, box = $("cmp"), out = $("cmpOut");
+  ["cFiltros", "kpis", "tabs", "cuerpo"].forEach(function(i){ $(i).hidden = true; });
+  pintarAreas();
+  box.hidden = false; out.hidden = false; box.textContent = ""; out.textContent = "";
+
+  var top = el("div", "row"); top.style.alignItems = "center";
+  top.appendChild(el("h3", "", "Comparar")); var gr = el("div", "grow"); top.appendChild(gr);
+  var bs = el("button", "btn ghost sm", "Volver a la vista normal"); bs.type = "button"; bs.addEventListener("click", salirCmp); top.appendChild(bs);
+  box.appendChild(top);
+  box.appendChild(el("p", "sub", "Elige qué quieres comparar. El área de arriba y el tipo de gasto se aplican a todos los elementos; lo demás lo decides aquí."));
+
+  var dims = el("div", "stabs");
+  CMP_DIMS.forEach(function(d){
+    var b = el("button", c.dim === d[0] ? "on" : "", d[1]); b.type = "button";
+    b.addEventListener("click", function(){ if(c.dim === d[0]) return; c.dim = d[0]; cmpDefecto(c); pintar(); });
+    dims.appendChild(b);
+  });
+  box.appendChild(campo("Comparar por", dims));
+
+  var selBox = el("div");
+  if(c.dim === "cedis"){
+    var h1 = el("div"); ERPCMP.chips(h1, listaCedis().map(function(x){ return { k:x, label:nombreCedis(x) }; }), c.sel, MAXCMP, function(){ pintar(); });
+    selBox.appendChild(campo("CEDIS a comparar (2 a " + MAXCMP + ")", h1));
+  } else if(c.dim === "ceco"){
+    var h2 = el("div"); ERPCMP.chips(h2, cmpCecos().map(function(x){ return { k:x, label:nombreCeco(x) }; }), c.sel, MAXCMP, function(){ pintar(); });
+    selBox.appendChild(campo("Centros de coste a comparar (2 a " + MAXCMP + ")", h2));
+  } else if(c.dim === "zona"){
+    selBox.appendChild(el("p", "sub", ERPCMP.ZONAS.soler.nombre + " (" + ERPCMP.ZONAS.soler.texto + ") contra " + ERPCMP.ZONAS.muniz.nombre + " (" + ERPCMP.ZONAS.muniz.texto + ")."));
+  } else {
+    var fb = el("div", "filtros");
+    fb.appendChild(campo("CEDIS", selectEl([["", "Todos los CEDIS"]].concat(listaCedis().map(function(x){ return [x, nombreCedis(x)]; })), S.cedis, function(v){ S.cedis = v; S.ceco = ""; pintar(); })));
+    fb.appendChild(campo("Centro de coste", selectEl([["", "Todos"]].concat(listaCecos().map(function(x){ return [x, etCeco(x)]; })), S.ceco, function(v){ S.ceco = v; if(v) S.cedis = cedisDe(v); pintar(); })));
+    selBox.appendChild(fb);
+    var meses = MESL.map(function(m, i){ return [String(i + 1), m.charAt(0).toUpperCase() + m.slice(1)]; });
+    c.per.forEach(function(p, i){
+      var fr = el("div", "filtros");
+      fr.appendChild(campo("Periodo " + (i + 1) + " · desde", selectEl(meses, String(p.d), function(v){ p.d = +v; if(p.h < p.d) p.h = p.d; pintar(); })));
+      fr.appendChild(campo("Periodo " + (i + 1) + " · hasta", selectEl(meses, String(p.h), function(v){ p.h = +v; if(p.d > p.h) p.d = p.h; pintar(); })));
+      if(c.per.length > 2){ var q = el("button", "btn ghost sm", "Quitar"); q.type = "button"; q.addEventListener("click", function(){ c.per.splice(i, 1); pintar(); }); fr.appendChild(campo(" ", q)); }
+      selBox.appendChild(fr);
+    });
+    if(c.per.length < 4){ var ad = el("button", "btn ghost sm", "Agregar otro periodo"); ad.type = "button"; ad.addEventListener("click", function(){ c.per.push({ d:S.hasta, h:S.hasta }); pintar(); }); selBox.appendChild(ad); }
+  }
+  box.appendChild(selBox);
+
+  var fl = el("div", "filtros");
+  fl.appendChild(campo("Tipo de gasto (clase de coste)", selectEl([["", "Todos los tipos de gasto"]].concat(listaClasesCmp().map(function(k){ return [k, k + " · " + (D.nombres[k] || "")]; })), c.clase, function(v){ c.clase = v; pintar(); })));
+  if(c.dim !== "periodo"){
+    fl.appendChild(campo("Periodo · desde", selectEl(MESL.map(function(m, i){ return [String(i + 1), m.charAt(0).toUpperCase() + m.slice(1)]; }), String(S.desde), function(v){ S.desde = +v; if(S.hasta < S.desde) S.hasta = S.desde; pintar(); })));
+    fl.appendChild(campo("Periodo · hasta", selectEl(MESL.map(function(m, i){ return [String(i + 1), m.charAt(0).toUpperCase() + m.slice(1)]; }), String(S.hasta), function(v){ S.hasta = +v; if(S.desde > S.hasta) S.desde = S.hasta; pintar(); })));
+  }
+  fl.appendChild(campo("Ver en el desglose", selectEl(CMP_VER, c.ver, function(v){ c.ver = v; pintar(); })));
+  var bd = el("button", "btn ghost", "Descargar Excel (CSV)"); bd.type = "button"; bd.addEventListener("click", descargar);
+  fl.appendChild(campo(" ", bd));
+  box.appendChild(fl);
+
+  var items = cmpItems(c);
+  if(items.length < 2){ out.appendChild(el("div", "aviso", "Elige al menos 2 elementos para comparar.")); S.exportar = null; return; }
+  var ag = items.map(function(it){ return cmpAgg(it, c); });
+  var hayUni = ag.every(function(a){ return a.uni != null; }) && ag.some(function(a){ return a.uni > 0; });
+
+  // ---- barras ----
+  var cb = el("div", "card");
+  cb.appendChild(el("h3", "", "Gastado contra presupuesto"));
+  var bx = el("div"); bx.innerHTML = ERPCMP.barras(items, [
+    { label:"Gastado", vals:ag.map(function(a){ return a.tReal; }) },
+    { label:"Presupuesto", vals:ag.map(function(a){ return a.tPlan || null; }) }
+  ], pesos);
+  cb.appendChild(bx);
+  if(hayUni){
+    cb.appendChild(el("h3", "", "Gastado por unidad activa"));
+    var bu = el("div"); bu.innerHTML = ERPCMP.barras(items, [{ label:"Gastado por unidad", vals:ag.map(function(a){ return a.uni ? a.tReal / a.uni : null; }) }], pesos);
+    cb.appendChild(bu);
+    cb.appendChild(el("p", "sub", "Se divide entre las unidades activas del catálogo de hoy asignadas a ese centro de coste; sirve para comparar flotas de distinto tamaño."));
+  }
+  out.appendChild(cb);
+
+  // ---- resumen ----
+  function fila(nombre, f, extra){ var o = { cols:[nombre], vals:ag.map(f) }; for(var k in (extra || {})) o[k] = extra[k]; return o; }
+  var resumen = [
+    fila("Gastado", function(a){ return a.tReal; }),
+    fila("Presupuesto del periodo", function(a){ return a.tPlan || null; }),
+    fila("Desviación", function(a){ return a.tPlan ? a.tReal - a.tPlan : null; }, { cls:function(v){ return v > 0.005 ? "pos" : (v < -0.005 ? "neg" : ""); }, sinMax:true }),
+    fila("Desviación %", function(a){ return a.tPlan ? (a.tReal - a.tPlan) / a.tPlan * 100 : null; }, { fmt:function(v){ return pct(v); }, fmtDif:function(v){ return v.toFixed(1) + " pts"; }, cls:function(v){ return v > 0.05 ? "pos" : (v < -0.05 ? "neg" : ""); }, sinMax:true }),
+    fila("Presupuesto anual", function(a){ return a.anual || null; }),
+    fila("Avance del presupuesto anual", function(a){ return a.anual ? a.tReal / a.anual * 100 : null; }, { fmt:function(v){ return v.toFixed(1) + "%"; }, fmtDif:function(v){ return v.toFixed(1) + " pts"; }, sinMax:true })
+  ];
+  if(hayUni){
+    resumen.push(fila("Unidades activas", function(a){ return a.uni; }, { fmt:function(v){ return String(v); }, sinMax:true }));
+    resumen.push(fila("Gastado por unidad", function(a){ return a.uni ? a.tReal / a.uni : null; }));
+  }
+  var cr = el("div", "card"); cr.appendChild(el("h3", "", "Resumen"));
+  cr.appendChild(ERPCMP.tabla(items.map(function(it){ return { label:it.label }; }), resumen, { fijas:["Concepto"], fmt:num }));
+  out.appendChild(cr);
+
+  // ---- desglose por tipo de gasto ----
+  var ks = {}; ag.forEach(function(a){ Object.keys(a.real).forEach(function(k){ ks[k] = 1; }); Object.keys(a.plan).forEach(function(k){ ks[k] = 1; }); });
+  var claves = Object.keys(ks).sort();
+  var esPct = c.ver === "pct", des = [];
+  claves.forEach(function(k){
+    var vals = ag.map(function(a){ return cmpValor(c.ver, a.real[k] || 0, a.plan[k] || 0); });
+    if(c.ver === "real" && vals.every(function(v){ return !v; })) return;
+    if(c.ver !== "real" && vals.every(function(v){ return v == null; })) return;
+    des.push({ cols:[k, D.nombres[k] || ""], vals:vals });
+  });
+  var dev = c.ver === "dev" || c.ver === "pct";
+  des.forEach(function(f){ if(dev) f.cls = function(v){ return v > 0.005 ? "pos" : (v < -0.005 ? "neg" : ""); }; if(dev) f.sinMax = true; if(esPct){ f.fmt = pct; f.fmtDif = function(v){ return v.toFixed(1) + " pts"; }; } });
+  des.push({ total:true, cols:["", "Total"], vals:ag.map(function(a){ return cmpValor(c.ver, a.tReal, a.tPlan); }), cls:dev ? function(v){ return v > 0.005 ? "pos" : (v < -0.005 ? "neg" : ""); } : null, sinMax:dev, fmt:esPct ? pct : null, fmtDif:esPct ? function(v){ return v.toFixed(1) + " pts"; } : null });
+  des[des.length - 1] = (function(f){ if(!f.cls) delete f.cls; if(!f.fmt) delete f.fmt; if(!f.fmtDif) delete f.fmtDif; return f; })(des[des.length - 1]);
+  var cd = el("div", "card"); cd.appendChild(el("h3", "", "Desglose por tipo de gasto · " + CMP_VER.filter(function(v){ return v[0] === c.ver; })[0][1]));
+  cd.appendChild(ERPCMP.tabla(items.map(function(it){ return { label:it.label }; }), des, { fijas:["Clase", "Denominación"], fmt:num }));
+  cd.appendChild(el("p", "sub", "Importes en pesos (MXN). En desviación, rojo es por encima del presupuesto y verde por debajo. La última columna es la diferencia entre el mayor y el menor." + (c.dim === "periodo" ? "" : " Periodo: " + textoPeriodo() + ".")));
+  out.appendChild(cd);
+
+  // ---- exportar ----
+  var enc = ["Concepto", ""].concat(items.map(function(it){ return it.label; }));
+  var xf = [["Comparativo de gastos · por " + CMP_DIMS.filter(function(d){ return d[0] === c.dim; })[0][1]], enc];
+  resumen.forEach(function(f){ xf.push([f.cols[0], ""].concat(f.vals.map(function(v){ return v == null ? "" : (f.fmt ? f.fmt(v) : Math.round(v * 100) / 100); }))); });
+  xf.push([]); xf.push(["Clase", "Denominación"].concat(items.map(function(it){ return it.label; })));
+  des.forEach(function(f){ xf.push(f.cols.concat(f.vals.map(function(v){ return v == null ? "" : Math.round(v * 100) / 100; }))); });
+  S.exportar = { nombre:"gastos_comparativo", filas:xf };
+}
+function listaClasesCmp(){
+  var s = {}; D.real.forEach(function(r){ if(!S.area || areaDe(r[0]) === S.area) s[r[1]] = 1; }); D.plan.forEach(function(r){ if(!S.area || areaDe(r[0]) === S.area) s[r[1]] = 1; });
+  return Object.keys(s).sort();
 }
 
 function csv(filas, nombre){
@@ -605,6 +816,7 @@ function arrancarVista(){
         .catch(function(e){ $("cuerpo").textContent = "No se pudo leer el año: " + e.message; });
     });
     $("bCsv").addEventListener("click", descargar);
+    $("bCmp").addEventListener("click", entrarCmp);
   }).catch(function(e){
     var c = el("p", "msg err", "No se pudieron leer los gastos: " + e.message); $("vista").insertBefore(c, $("cFiltros"));
   });
