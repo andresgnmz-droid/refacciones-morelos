@@ -784,16 +784,19 @@ function vacio(msg){
 }
 async function cargar(primera){
   try{
-    const [dat,sal,aj,cor]=await Promise.all([
+    const [dat,sal,aj,cor,cat]=await Promise.all([
       ERP.rest("unidades_piso_datos?select=corte,datos&id=eq.1"),
       ERP.rest("unidades_piso_salidas?select=*"),
       ERP.rest("unidades_piso_ajustes?select=*"),
-      ERP.rest("unidades_piso_cortes?select=resumen&order=corte")]);
+      ERP.rest("unidades_piso_cortes?select=resumen&order=corte"),
+      ERP.rest("catalogo_unidades?select=bodega&activo=eq.true&limit=2000").catch(()=>[])]);
     SAL={};(sal||[]).forEach(r=>{SAL[r.eco]=r});
     OV={};(aj||[]).forEach(r=>{OV[r.eco]={};if(r.ingreso)OV[r.eco].ingreso=r.ingreso;if(r.motivo)OV[r.eco].motivo=r.motivo});
     SNAPS=(cor||[]).map(r=>r.resumen);
     if(!dat||!dat.length||!dat[0].datos||!dat[0].datos.units){DATA=null;vacio("Todavía no hay un corte de unidades en piso");return}
     DATA=dat[0].datos;DATA.corte=DATA.corte||dat[0].corte;
+    /* Flota por CEDIS (Zonas y Comparar): unidades activas del catálogo; el corte guardado no la trae. */
+    DATA.flota={};(cat||[]).forEach(r=>{DATA.flota[r.bodega]=(DATA.flota[r.bodega]||0)+1});
     CORTE=Date.parse(DATA.corte+"T00:00:00Z");DBMSG="";
     render();
   }catch(e){
