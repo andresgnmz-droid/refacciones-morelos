@@ -274,6 +274,20 @@ function existentes(anio){
   }
   return pag(0);
 }
+/* Avisa si el archivo dejaría fuera servicios o unidades que hoy sí están (reprogramar meses no cuenta). */
+function motivosIncompleto(ex, filas){
+  if(!ex.length) return [];
+  var antes={}, ahora={}, ceA={}, ceN={}, out=[];
+  ex.forEach(function(x){ antes[x.economico+"|"+x.servicio]=1; (ceA[x.economico.slice(0,3)]=ceA[x.economico.slice(0,3)]||{})[x.economico]=1; });
+  filas.forEach(function(x){ ahora[x.economico+"|"+x.servicio]=1; (ceN[x.economico.slice(0,3)]=ceN[x.economico.slice(0,3)]||{})[x.economico]=1; });
+  var total=Object.keys(antes).length, faltan=Object.keys(antes).filter(function(k){ return !ahora[k]; }).length;
+  if(faltan>total*0.05) out.push("Desaparecen "+faltan+" de "+total+" servicios (unidad y tipo de preventivo) que hoy están programados.");
+  Object.keys(ceA).sort().forEach(function(p){
+    var a=Object.keys(ceA[p]).length, n=Object.keys(ceN[p]||{}).length;
+    if(a-n>=3 && a-n>a*0.10) out.push((PREFIX[p]||p)+": pasa de "+a+" a "+n+" unidades programadas.");
+  });
+  return out;
+}
 function diferencias(R, anio){
   return existentes(anio).then(function(ex){
     var viejos={}, nuevos={};
@@ -281,14 +295,19 @@ function diferencias(R, anio){
     var filas=filasERP(R,anio);
     filas.forEach(function(x){ nuevos[x.economico+"|"+x.servicio+"|"+x.mes]=x; });
     return { insertar:filas.filter(function(x){ return !viejos[x.economico+"|"+x.servicio+"|"+x.mes]; }),
-             borrar:ex.filter(function(x){ return !nuevos[x.economico+"|"+x.servicio+"|"+x.mes]; }), existentes:ex.length };
+             borrar:ex.filter(function(x){ return !nuevos[x.economico+"|"+x.servicio+"|"+x.mes]; }), existentes:ex.length, motivos:motivosIncompleto(ex,filas) };
   });
 }
 function anioDeNombre(n){ var m=String(n).match(/(20\d{2})/); return m?+m[1]:new Date().getFullYear(); }
 function recalcular(){
   if(!PENDIENTE) return Promise.resolve();
-  var anio=+$("fAnio").value;
-  return diferencias(PENDIENTE.res,anio).then(function(dif){ PENDIENTE.dif=dif; PENDIENTE.anio=anio; $("cResumen").innerHTML=resumen(PENDIENTE.res,anio,dif); });
+  var anio=+$("fAnio").value, p=PENDIENTE;
+  $("bGuardar").disabled=true; p.dif=null;
+  return diferencias(p.res,anio).then(function(dif){
+    if(p!==PENDIENTE || anio!==+$("fAnio").value) return;
+    p.dif=dif; p.anio=anio; $("cResumen").innerHTML=resumen(p.res,anio,dif);
+    ERP.candado($("bGuardar"),$("filaAcciones"),dif.motivos,puede);
+  });
 }
 function infoActual(){
   ERP.rest("catalogo_cronograma_servicios?select=anio,updated_at&order=updated_at.desc&limit=1").then(function(r){
@@ -301,7 +320,7 @@ if(!puede){ $("cMsg").className="msg err"; $("cMsg").textContent="Tu usuario pue
 $("bElegir").addEventListener("click",function(){ $("fArch").click(); });
 $("fArch").addEventListener("change",function(){
   var f=this.files[0]; if(!f) return; var inp=this;
-  var m=$("cMsg"); ARCHIVO=f.name; PENDIENTE=null; $("filaAcciones").hidden=true; $("cResumen").innerHTML="";
+  var m=$("cMsg"); ARCHIVO=f.name; PENDIENTE=null; ERP.candado($("bGuardar"),$("filaAcciones"),[],false); $("filaAcciones").hidden=true; $("cResumen").innerHTML="";
   m.className="msg"; m.textContent="Leyendo "+f.name+"…"; $("fAnio").value=anioDeNombre(f.name);
   var rd=new FileReader();
   rd.onload=function(){
@@ -316,7 +335,7 @@ $("fArch").addEventListener("change",function(){
       return recalcular();
     }).then(function(){
       m.className="msg ok"; m.textContent="Archivo limpio. Revisa el resumen, confirma el año y guarda.";
-      $("filaAcciones").hidden=false; $("bGuardar").disabled=!puede; inp.value="";
+      $("filaAcciones").hidden=false; inp.value="";
     }).catch(function(e){ m.className="msg err"; m.textContent=e.message; inp.value=""; });
   };
   rd.onerror=function(){ m.className="msg err"; m.textContent="No se pudo leer el archivo."; };
@@ -347,7 +366,7 @@ $("bGuardar").addEventListener("click",function(){
   cadena.then(function(){
     m.className="msg ok"; m.textContent="Listo: cronograma "+anio+" actualizado ("+dif.insertar.length+" meses agregados, "+dif.borrar.length+" quitados).";
     infoActual(); return recalcular();
-  }).catch(function(e){ m.className="msg err"; m.textContent="No se pudo guardar: "+e.message+". Vuelve a subir el archivo para ver qué quedó pendiente."; }).then(function(){ b.disabled=!puede; });
+  }).catch(function(e){ m.className="msg err"; m.textContent="No se pudo guardar: "+e.message+". Vuelve a subir el archivo para ver qué quedó pendiente."; }).then(function(){ if(!document.getElementById("bGuardar-candado")) b.disabled=!puede; });
 });
 })();
 </script>

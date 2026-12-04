@@ -62,7 +62,29 @@
     });
   }
 
-  window.ERP = { URL: URL, KEY: KEY, token: token, headers: headers, perfil: perfil, nivel: nivel, puede: puede, esAdmin: esAdmin, rest: rest, exigir: EXIGIR_SESION };
+  /* Candado de cargas: si el archivo nuevo borraría demasiado, el botón de guardar queda bloqueado hasta marcar la casilla.
+     No usa confirm() porque la carga por libro lo contesta sola. */
+  function candado(btn, antesDe, motivos, puedeGuardar){
+    var id = btn.id + "-candado", viejo = document.getElementById(id);
+    if (viejo) viejo.parentNode.removeChild(viejo);
+    btn.disabled = !puedeGuardar;
+    if (!motivos || !motivos.length) return;
+    var d = document.createElement("div"); d.id = id; d.setAttribute("role", "alert");
+    d.style.cssText = "border:2px solid #b07400;border-radius:12px;padding:12px 14px;margin:10px 0;text-align:left";
+    var t = document.createElement("b"); t.textContent = "Revisa antes de guardar: el archivo parece incompleto."; d.appendChild(t);
+    var ul = document.createElement("ul"); ul.style.margin = "6px 0";
+    motivos.forEach(function(x){ var li = document.createElement("li"); li.textContent = x; ul.appendChild(li); });
+    d.appendChild(ul);
+    var l = document.createElement("label"); l.style.cssText = "display:flex;gap:8px;align-items:center;cursor:pointer";
+    var c = document.createElement("input"); c.type = "checkbox"; c.style.cssText = "width:auto;min-height:0";
+    l.appendChild(c); l.appendChild(document.createTextNode("Ya lo revisé: el archivo está completo y quiero guardarlo."));
+    d.appendChild(l);
+    antesDe.parentNode.insertBefore(d, antesDe);
+    btn.disabled = true;
+    c.addEventListener("change", function(){ btn.disabled = !(c.checked && puedeGuardar); });
+  }
+
+  window.ERP = { candado: candado, URL: URL, KEY: KEY, token: token, headers: headers, perfil: perfil, nivel: nivel, puede: puede, esAdmin: esAdmin, rest: rest, exigir: EXIGIR_SESION };
 
   if(EXIGIR_SESION && !/(^|\/)erp\.html$/.test(location.pathname) && !token()){
     document.addEventListener("DOMContentLoaded", function(){
