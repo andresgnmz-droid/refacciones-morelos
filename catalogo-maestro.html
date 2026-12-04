@@ -784,6 +784,24 @@ function parseCatalogoLibro(wb){
     return { altas:altas, cambios:cambios, sinCambio:sinCambio, bajas:bajas };
   }
 
+  /* Avisa si el archivo daría de baja demasiadas unidades o borraría muchas líneas de dotación. */
+  function motivosIncompleto(diff, libro){
+    var out=[], activas=state.rows.filter(function(r){ return r.activo; }), n=diff.bajas.length;
+    if(n>Math.max(10, activas.length*0.03)) out.push("Se darían de baja "+n+" de "+activas.length+" unidades activas.");
+    var tot={}, baj={};
+    activas.forEach(function(r){ tot[r.bodega]=(tot[r.bodega]||0)+1; });
+    diff.bajas.forEach(function(r){ baj[r.bodega]=(baj[r.bodega]||0)+1; });
+    Object.keys(baj).sort().forEach(function(b){
+      if(baj[b]>=3 && baj[b]>tot[b]*0.10) out.push((b||"Sin bodega")+": se darían de baja "+baj[b]+" de "+tot[b]+" unidades.");
+    });
+    if(libro.dotaciones && state.dotRows.length){
+      var nueva={}; libro.dotaciones.forEach(function(d){ nueva[d.economico+"|"+d.combustible_codigo]=1; });
+      var q=state.dotRows.filter(function(d){ return !nueva[d.economico+"|"+d.combustible_codigo]; }).length;
+      if(q>state.dotRows.length*0.10) out.push("Se borrarían "+q+" de "+state.dotRows.length+" líneas de dotación.");
+    }
+    return out;
+  }
+
   // ---------------- Flujo de actualización ----------------
   document.getElementById("btnPick").addEventListener("click", function(){ document.getElementById("fileInput").click(); });
   document.getElementById("fileInput").addEventListener("change", function(e){
@@ -823,6 +841,8 @@ function parseCatalogoLibro(wb){
           av.innerHTML = "<strong>Avisos (" + libro.avisos.length + ")</strong><ul>" + libro.avisos.map(function(a){ return "<li>"+esc(a.txt)+"</li>"; }).join("") + "</ul>";
         } else { av.hidden = true; av.innerHTML = ""; }
         document.getElementById("diffPreview").hidden = false;
+        var bc = document.getElementById("btnConfirm");
+        ERP.candado(bc, bc, motivosIncompleto(diff, libro), true);
       }catch(err){
         statusBox.hidden = false;
         statusBox.className = "status-box err";

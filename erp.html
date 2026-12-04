@@ -129,6 +129,14 @@
   .checks input{width:auto;min-height:0;}
   .mat select{padding:6px 8px;font-size:12.5px;min-width:96px;min-height:36px;}
   .mat td.mod{min-width:230px;font-weight:500;}
+  /* encabezado y primera columna fijos; la tabla se desplaza dentro de su recuadro y las dos barras quedan a la vista */
+  .tbl.mat{max-height:calc(100vh - 300px);max-height:calc(100dvh - 300px);min-height:260px;}
+  .mat table{border-collapse:separate;border-spacing:0;}
+  .mat thead th{z-index:2;}
+  .mat thead th:first-child{left:0;z-index:3;}
+  .mat td.mod{position:sticky;left:0;z-index:1;background:var(--surface);border-right:1px solid var(--border);}
+  .mat tr.grp td span{position:sticky;left:12px;}
+  @media (max-width:700px){ .mat td.mod,.mat thead th:first-child{min-width:140px;max-width:150px;white-space:normal;} }
   .mat tr.grp td{background:var(--surface-alt);font-size:11px;font-weight:700;color:var(--ink-faint);text-transform:uppercase;letter-spacing:.5px;}
   .mat select.ch{border-color:var(--warn);background:rgba(176,116,0,.12);}
   .cargas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;}
@@ -1111,8 +1119,11 @@
       rolesLista.forEach(function(r){ hr.appendChild(el("th", "", r.descripcion)); });
       th.appendChild(hr); t.appendChild(th);
       var tb = el("tbody"), grupo = null;
-      modulosLista.forEach(function(mo){
-        if(mo.grupo !== grupo){ grupo = mo.grupo; var gr = el("tr", "grp"); var gtd = el("td", "", grupo); gtd.colSpan = rolesLista.length + 1; gr.appendChild(gtd); tb.appendChild(gr); }
+      /* cada grupo junto (antes "Principales" salía dos veces) */
+      var gruposOrden = []; modulosLista.forEach(function(x){ if(gruposOrden.indexOf(x.grupo) < 0) gruposOrden.push(x.grupo); });
+      var ordenados = []; gruposOrden.forEach(function(g){ modulosLista.forEach(function(x){ if(x.grupo === g) ordenados.push(x); }); });
+      ordenados.forEach(function(mo){
+        if(mo.grupo !== grupo){ grupo = mo.grupo; var gr = el("tr", "grp"); var gtd = el("td"); gtd.appendChild(el("span", "", grupo)); gtd.colSpan = rolesLista.length + 1; gr.appendChild(gtd); tb.appendChild(gr); }
         var tr = el("tr"); tr.appendChild(el("td", "mod", mo.etiqueta));
         rolesLista.forEach(function(r){
           var td = el("td"); var k = r.rol + "|" + mo.modulo;

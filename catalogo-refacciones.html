@@ -607,6 +607,23 @@ function resumenCarga(R){
   if(R.avisos.length) h+='<ul class="avisos">'+R.avisos.map(function(a){ return "<li>"+esc(a)+"</li>"; }).join("")+"</ul>";
   return h;
 }
+/* Compara contra el catálogo vigente: avisa si bajan mucho los materiales o las existencias de algún CEDIS. */
+function motivosIncompleto(viejo, nuevo){
+  if(!viejo||!viejo.rows||!viejo.rows.length) return [];
+  var A=armar(viejo, viejo.corte||hoyISO()), N=armar(nuevo, nuevo.corte||hoyISO()), out=[];
+  function cuenta(L,c,f){ return L.filter(function(o){ return o.ce===c && f(o); }).length; }
+  var pruebas=[["materiales ampliados",function(){ return true; },0.10],
+    ["materiales con existencia libre",function(o){ return o.libre>0; },0.30],
+    ["materiales de la pestaña UES",function(o){ return o.enUES; },0.30]];
+  CENTROS.forEach(function(c){
+    pruebas.some(function(p){
+      var a=cuenta(A,c,p[1]), n=cuenta(N,c,p[1]);
+      if(a>=20 && (a-n)>a*p[2]){ out.push(nomCe(c)+": "+p[0]+" bajan de "+fmt(a)+" a "+fmt(n)+"."); return true; }
+      return false;
+    });
+  });
+  return out;
+}
 function infoActual(){
   ERP.rest("catalogo_refacciones_datos?select=corte,archivo,actualizado_at&id=eq.1").then(function(r){
     $("cActual").textContent = r&&r[0] ? "Vigente hoy: "+(r[0].archivo||"archivo")+" · corte del "+fechaCorta(r[0].corte)+" · cargado "+fechaHora(r[0].actualizado_at)+"." : "Todavía no hay un catálogo cargado.";
@@ -622,15 +639,25 @@ if(document.documentElement.classList.contains("modo-carga")){
   $("bElegir").addEventListener("click",function(){ $("fArch").click(); });
   $("fArch").addEventListener("change",function(){
     var f=this.files[0]; if(!f) return;
-    var m=$("cMsg"); m.className="msg"; m.textContent="Leyendo y curando "+f.name+"…"; $("bGuardar").hidden=true; $("fCorte").hidden=true; $("cResumen").innerHTML=""; PENDIENTE=null;
+    var m=$("cMsg"); m.className="msg"; m.textContent="Leyendo y curando "+f.name+"…"; ERP.candado($("bGuardar"),$("bGuardar"),[],false); $("bGuardar").hidden=true; $("fCorte").hidden=true; $("cResumen").innerHTML=""; PENDIENTE=null;
     var inp=this, rd=new FileReader();
     rd.onload=function(){
       setTimeout(function(){
         try{ PENDIENTE=procesar(XLSX,new Uint8Array(rd.result),f.name,null); }
         catch(e){ m.className="msg err"; m.textContent=e.message; inp.value=""; return; }
         $("iCorte").value=PENDIENTE.corte||hoyISO(); $("fCorte").hidden=false;
+        var p=PENDIENTE, b=$("bGuardar"), puede=ERP.puede("catalogo_refacciones");
+        b.dataset.revisando="1"; b.disabled=true; b.hidden=false;
         m.className="msg ok"; m.textContent="Archivo curado. Revisa el resumen, confirma la fecha de corte y guarda.";
-        $("cResumen").innerHTML=resumenCarga(PENDIENTE); $("bGuardar").hidden=false; inp.value="";
+        $("cResumen").innerHTML=resumenCarga(PENDIENTE); inp.value="";
+        ERP.rest("catalogo_refacciones_datos?select=datos&id=eq.1").then(function(r){
+          return motivosIncompleto(r&&r[0]&&r[0].datos, p.datos);
+        }).catch(function(){
+          return ["No pude comparar contra el catálogo vigente (revisa tu conexión)."];
+        }).then(function(mot){
+          if(p!==PENDIENTE) return;
+          ERP.candado(b,b,mot,puede); delete b.dataset.revisando;
+        });
       },30);
     };
     rd.onerror=function(){ m.className="msg err"; m.textContent="No se pudo leer el archivo."; };
