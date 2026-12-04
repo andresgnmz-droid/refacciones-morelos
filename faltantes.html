@@ -263,7 +263,7 @@ function cargarVista(){
     cargarExistencias();
   }).catch(function(e){
     $("meta").innerHTML='<span class="pill bad">Sin conexión a datos</span>';
-    $("bars").innerHTML='<div class="empty">No se pudo leer la información: '+esc(e.message)+'. Si abriste esta página sola, entra por el ERP para usar tu sesión.</div>';
+    $("bars").innerHTML='<div class="empty">No se pudo leer la información: '+esc(e.message)+'. Si abriste esta página sola, entra por SIGEFLOT para usar tu sesión.</div>';
   });
 }
 function cargarExistencias(){

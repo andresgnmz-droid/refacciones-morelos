@@ -83,7 +83,7 @@
 <div class="wrap">
   <div class="hero">
     <h1>Histórico y respaldo</h1>
-    <p>Cada alta, cambio o baja en las tablas del ERP queda registrada con su valor anterior y nuevo. Además se toma una foto semanal de las tablas que se reemplazan en cada carga. Desde aquí también puedes bajar un respaldo completo.</p>
+    <p>Cada alta, cambio o baja en las tablas de SIGEFLOT queda registrada con su valor anterior y nuevo. Además se toma una foto semanal de las tablas que se reemplazan en cada carga. Desde aquí también puedes bajar un respaldo completo.</p>
   </div>
 
   <div class="tabs" id="tabs">
@@ -120,7 +120,7 @@
     <div class="grid">
       <div class="card">
         <h3>Respaldo completo en Excel</h3>
-        <p>Descarga todas las tablas del ERP en un solo libro, una pestaña por tabla. Guárdalo en tu nube (OneDrive, Google Drive) como copia fuera de la base.</p>
+        <p>Descarga todas las tablas de SIGEFLOT en un solo libro, una pestaña por tabla. Guárdalo en tu nube (OneDrive, Google Drive) como copia fuera de la base.</p>
         <div><button class="btn" id="bRespaldo">Descargar respaldo (.xlsx)</button></div>
         <span class="msg" id="mRespaldo"></span>
       </div>
@@ -268,7 +268,7 @@
         var hoja = XLSX.utils.json_to_sheet(resumen);
         XLSX.utils.book_append_sheet(wb, hoja, "_resumen");
         var f = new Date().toISOString().slice(0,10);
-        XLSX.writeFile(wb, "respaldo_ERP_Morelos_"+f+".xlsx");
+        XLSX.writeFile(wb, "respaldo_SIGEFLOT_"+f+".xlsx");
         m.textContent = "Listo. Guarda el archivo en tu nube."; btn.disabled = false; return;
       }
       var t = TABLAS[i++];

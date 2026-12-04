@@ -47,7 +47,7 @@
 <body>
 <div class="card">
   <h2>Cronograma de mantenimientos</h2>
-  <p class="sub">Sube ERP_Catalogos.xlsx (trae las 6 pestañas de CEDIS del cronograma tal como llegan) o el archivo del cronograma suelto (.xls o .xlsx). Aquí mismo se limpia: se quedan las 6 pestañas de CEDIS con sus bloques por servicio, se quitan bajas y rentados, se revisa la periodicidad y se corrigen los casos fijos. Puedes descargar el Excel limpio y guardar el cronograma del año en el ERP.</p>
+  <p class="sub">Sube ERP_Catalogos.xlsx (trae las 6 pestañas de CEDIS del cronograma tal como llegan) o el archivo del cronograma suelto (.xls o .xlsx). Aquí mismo se limpia: se quedan las 6 pestañas de CEDIS con sus bloques por servicio, se quitan bajas y rentados, se revisa la periodicidad y se corrigen los casos fijos. Puedes descargar el Excel limpio y guardar el cronograma del año en SIGEFLOT.</p>
   <div class="row">
     <input type="file" id="fArch" accept=".xlsx,.xls,.xlsm" hidden>
     <button class="btn" id="bElegir" type="button">Elegir archivo del cronograma</button>
@@ -57,7 +57,7 @@
   <div id="cResumen"></div>
   <div class="row" id="filaAcciones" hidden>
     <button class="btn sec" id="bDescargar" type="button">Descargar Excel limpio</button>
-    <button class="btn" id="bGuardar" type="button">Guardar en el ERP</button>
+    <button class="btn" id="bGuardar" type="button">Guardar en SIGEFLOT</button>
   </div>
   <p class="sub" id="cActual"></p>
 </div>
@@ -182,7 +182,7 @@ function limpiar(lib, ctx){
   return { data:data, tipo:tipo, log:log };
 }
 
-/* ================= filas para el ERP y Excel limpio ================= */
+/* ================= filas para SIGEFLOT y Excel limpio ================= */
 function filasERP(res, anio){
   var out=[];
   Object.keys(res.data).forEach(function(k){
@@ -241,7 +241,7 @@ function lista(titulo, arr, cls){
 function resumen(R, anio, dif){
   var L=R.log, unidades=Object.keys(R.tipo).length, servicios=Object.keys(R.data).length, filas=filasERP(R,anio).length;
   var h='<div class="kpis"><div class="kpi">Unidades<b>'+fmt(unidades)+'</b></div><div class="kpi">Servicios<b>'+fmt(servicios)+'</b></div><div class="kpi">Meses programados<b>'+fmt(filas)+'</b></div>'+
-        (dif?'<div class="kpi">Por agregar al ERP<b>'+fmt(dif.insertar.length)+'</b></div><div class="kpi">Por quitar del ERP<b>'+fmt(dif.borrar.length)+'</b></div>':'')+'</div>';
+        (dif?'<div class="kpi">Por agregar a SIGEFLOT<b>'+fmt(dif.insertar.length)+'</b></div><div class="kpi">Por quitar de SIGEFLOT<b>'+fmt(dif.borrar.length)+'</b></div>':'')+'</div>';
   h+=lista("Bajas retiradas (no están en el catálogo y su serie no aparece)",L.bajas,"");
   h+=lista("Renumeradas (se rastrearon por serie contra el catálogo)",L.renumeradas,"");
   h+=lista("Rentados que no se programan",L.rentados,"");
@@ -292,12 +292,12 @@ function recalcular(){
 }
 function infoActual(){
   ERP.rest("catalogo_cronograma_servicios?select=anio,updated_at&order=updated_at.desc&limit=1").then(function(r){
-    $("cActual").textContent=r&&r[0]?"En el ERP hay cronograma del año "+r[0].anio+", actualizado el "+new Date(r[0].updated_at).toLocaleDateString("es-MX")+".":"Todavía no hay cronograma cargado.";
+    $("cActual").textContent=r&&r[0]?"En SIGEFLOT hay cronograma del año "+r[0].anio+", actualizado el "+new Date(r[0].updated_at).toLocaleDateString("es-MX")+".":"Todavía no hay cronograma cargado.";
   }).catch(function(){ $("cActual").textContent=""; });
 }
 infoActual();
 var puede=ERP.puede("catalogo_unidades");
-if(!puede){ $("cMsg").className="msg err"; $("cMsg").textContent="Tu usuario puede revisar el archivo, pero no guardarlo en el ERP."; }
+if(!puede){ $("cMsg").className="msg err"; $("cMsg").textContent="Tu usuario puede revisar el archivo, pero no guardarlo en SIGEFLOT."; }
 $("bElegir").addEventListener("click",function(){ $("fArch").click(); });
 $("fArch").addEventListener("change",function(){
   var f=this.files[0]; if(!f) return; var inp=this;
@@ -331,8 +331,8 @@ function lotes(arr,n){ var o=[]; for(var i=0;i<arr.length;i+=n) o.push(arr.slice
 $("bGuardar").addEventListener("click",function(){
   if(!PENDIENTE||!PENDIENTE.dif) return;
   var dif=PENDIENTE.dif, anio=PENDIENTE.anio, b=this, m=$("cMsg");
-  if(!dif.insertar.length&&!dif.borrar.length){ m.className="msg ok"; m.textContent="El ERP ya tiene este cronograma; no hay cambios que guardar."; return; }
-  if(!confirm("¿Actualizar el cronograma "+anio+" en el ERP? Se agregan "+dif.insertar.length+" meses y se quitan "+dif.borrar.length+".")) return;
+  if(!dif.insertar.length&&!dif.borrar.length){ m.className="msg ok"; m.textContent="SIGEFLOT ya tiene este cronograma; no hay cambios que guardar."; return; }
+  if(!confirm("¿Actualizar el cronograma "+anio+" en SIGEFLOT? Se agregan "+dif.insertar.length+" meses y se quitan "+dif.borrar.length+".")) return;
   b.disabled=true; m.className="msg"; m.textContent="Guardando…";
   /* Solo se tocan las filas que cambian (sin UPDATE): primero se quitan las que sobran y luego se agregan las nuevas. */
   var porClave={}; dif.borrar.forEach(function(x){ var k=x.economico+"|"+x.servicio; (porClave[k]=porClave[k]||{e:x.economico,s:x.servicio,meses:[]}).meses.push(x.mes); });

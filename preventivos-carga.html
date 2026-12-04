@@ -338,7 +338,7 @@ function infoActual(){
     var m=$("cMsg"), b=this;
     if(!confirm("¿Reemplazar lo cargado de "+mesTxt(mes)+" con este archivo ("+PENDIENTE.programa.length+" servicios)?")) return;
     b.disabled=true; m.className="msg"; m.textContent="Guardando…";
-    ERP.rest("rpc/cargar_preventivos",{ method:"POST", body:{ p_periodo:mes+"-01", p_archivo:ARCHIVO, p_programa:PENDIENTE.programa, p_ordenes:PENDIENTE.ordenes, p_ordmov:PENDIENTE.ordmov, p_nota:"Carga desde el ERP" } }).then(function(r){
+    ERP.rest("rpc/cargar_preventivos",{ method:"POST", body:{ p_periodo:mes+"-01", p_archivo:ARCHIVO, p_programa:PENDIENTE.programa, p_ordenes:PENDIENTE.ordenes, p_ordmov:PENDIENTE.ordmov, p_nota:"Carga desde SIGEFLOT" } }).then(function(r){
       b.disabled=false; $("filaGuardar").hidden=true; m.className="msg ok"; m.textContent="Listo: "+mesTxt(mes)+" con "+(r&&r.programa!=null?r.programa:PENDIENTE.programa.length)+" servicios, "+(r&&r.ordenes!=null?r.ordenes:PENDIENTE.ordenes.length)+" órdenes y "+(r&&r.ordmov!=null?r.ordmov:PENDIENTE.ordmov.length)+" renglones de materiales."; PENDIENTE=null; infoActual();
     }).catch(function(e){ b.disabled=false; m.className="msg err"; m.textContent="No se pudo guardar: "+e.message; });
   });

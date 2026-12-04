@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
 <script>
-  /* Esta pantalla forma parte del ERP (misma sesión y mismos permisos). Si alguien la abre sola, se le lleva al ERP. */
+  /* Esta pantalla forma parte de SIGEFLOT (misma sesión y mismos permisos). Si alguien la abre sola, se le lleva a SIGEFLOT. */
   if (window.top === window) { location.replace("erp.html"); }
 </script>
 <script src="erp-auth.js"></script>
@@ -161,7 +161,7 @@ function readFileSmart(file){
   });
 }
 
-// ---------- Datos (con la sesión del ERP) ----------
+// ---------- Datos (con la sesión de SIGEFLOT) ----------
 async function loadInventory(){
   try {
     const rows = await ERP.rest("inventario_data?select=items,cedis_list,meta&id=eq.1");
@@ -286,7 +286,7 @@ function statusRowHtml(icon, color, text){
 // ---------- Render ----------
 function renderAll(){
   document.getElementById("terminalCaption").textContent = LOAD_ERROR
-    ? `No se pudo leer el inventario (${LOAD_ERROR}). Cierra sesión y vuelve a entrar al ERP.`
+    ? `No se pudo leer el inventario (${LOAD_ERROR}). Cierra sesión y vuelve a entrar a SIGEFLOT.`
     : ITEMS.length > 0
     ? `${ITEMS.length.toLocaleString("es-MX")} refacciones en inventario`
     : "Sin inventario cargado todavía";

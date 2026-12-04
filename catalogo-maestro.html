@@ -122,7 +122,7 @@
 <div class="wrap">
   <div class="hero">
     <h1>Catálogo Maestro de Unidades</h1>
-    <p data-publico="Ficha de cada unidad de la zona: marca, modelo, uso, CEDIS, combustible, placas, estado y dotación. Busca por económico para ver su tarjeta.">Ficha maestra por económico — marca, modelo, uso, CEDIS y más. Es la tabla central de cruce del ERP: el resto de los módulos (correctivo, preventivo, llantas, combustible, refacciones) se ligan aquí por económico. Los datos viven en Supabase, así que se ven igual sin importar desde dónde se consulten.</p>
+    <p data-publico="Ficha de cada unidad de la zona: marca, modelo, uso, CEDIS, combustible, placas, estado y dotación. Busca por económico para ver su tarjeta.">Ficha maestra por económico — marca, modelo, uso, CEDIS y más. Es la tabla central de cruce de SIGEFLOT: el resto de los módulos (correctivo, preventivo, llantas, combustible, refacciones) se ligan aquí por económico. Los datos viven en Supabase, así que se ven igual sin importar desde dónde se consulten.</p>
   </div>
 
   <div class="kpi-row" id="kpiRow"></div>
@@ -837,7 +837,7 @@ function parseCatalogoLibro(wb){
     var statusBox = document.getElementById("statusBox");
     if(!ERP.puede("catalogo_unidades")){
       statusBox.hidden = false; statusBox.className = "status-box err";
-      statusBox.textContent = "No tienes permiso para actualizar esta información. Entra al ERP con un usuario autorizado.";
+      statusBox.textContent = "No tienes permiso para actualizar esta información. Entra a SIGEFLOT con un usuario autorizado.";
       return;
     }
     var btn = document.getElementById("btnConfirm");

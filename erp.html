@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>ERP Automotriz Morelos</title>
+<title>SIGEFLOT</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="stylesheet" href="erp-tema.css">
@@ -181,7 +181,7 @@
 
 <section id="acceso">
   <form class="login" id="formLogin" method="post" action="#" onsubmit="return false" autocomplete="on">
-    <div><h1>ERP Automotriz Morelos</h1><p class="sub">Embotelladora Mexicana · Zona Morelos</p></div>
+    <div><h1>SIGEFLOT</h1><p class="sub">Sistema Integral de Gestión de Flota<br>Embotelladora Mexicana · Zona Morelos</p></div>
     <div><label for="lUser">Usuario</label><input id="lUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
     <div><label for="lPass">Contraseña</label><input id="lPass" name="password" type="password" autocomplete="current-password" required></div>
     <button class="btn" id="bEntrar" type="submit">Entrar</button>
@@ -201,7 +201,7 @@
   </form>
 
   <form class="login" id="formMfa" method="post" action="#" onsubmit="return false" hidden autocomplete="off">
-    <div><h1>Verificación en dos pasos</h1><p class="sub">Abre Google Authenticator y escribe el código de 6 dígitos de “ERP Morelos”.</p></div>
+    <div><h1>Verificación en dos pasos</h1><p class="sub">Abre Google Authenticator y escribe el código de 6 dígitos de “SIGEFLOT” (si lo registraste antes, aparece como “ERP Morelos”).</p></div>
     <div><label for="mCodigo">Código</label><input id="mCodigo" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" required></div>
     <button class="btn" id="bMfa" type="submit">Verificar</button>
     <p class="msg" id="mMsg"></p>
@@ -213,7 +213,7 @@
   <aside class="side" id="side" aria-label="Menú principal">
     <div class="brand">
       <div class="logo" aria-hidden="true">EM</div>
-      <div class="tx"><h1>ERP Morelos</h1><span>Embotelladora Mexicana</span></div>
+      <div class="tx"><h1>SIGEFLOT</h1><span>Embotelladora Mexicana</span></div>
     </div>
     <nav id="nav" aria-label="Módulos"></nav>
     <div class="side-foot">
@@ -788,8 +788,8 @@
   }
 
   /* ================= Varios ================= */
-  // Las herramientas de Varios se abren dentro del ERP. Cada una es un enlace real (#varios/…):
-  // con clic normal se queda aquí; con clic derecho › "Abrir en pestaña nueva" (o Ctrl+clic) abre el ERP en esa herramienta.
+  // Las herramientas de Varios se abren dentro de SIGEFLOT. Cada una es un enlace real (#varios/…):
+  // con clic normal se queda aquí; con clic derecho › "Abrir en pestaña nueva" (o Ctrl+clic) abre SIGEFLOT en esa herramienta.
   function buildVarios(root){ buildSubmenu(root, "varios", "Varios", "Catálogos y controles de apoyo de la zona: unidades, refacciones, faltantes y llantas.", VARIOS_ITEMS); }
   function buildSupervision(root){ buildSubmenu(root, "supervision", "Supervisión Vehicular", "Control de las actividades del supervisor: carta petición, gasto de combustible y rendimientos.", SUPERVISION_ITEMS); }
   function buildSubmenu(root, panelId, titulo, descripcion, ITEMS){
@@ -906,7 +906,7 @@
         a.disabled = true;
         var pend = todos.filter(function(x){ return x.status !== "verified"; });
         Promise.all(pend.map(function(x){ return sb.auth.mfa.unenroll({ factorId:x.id }); })).then(function(){
-          return sb.auth.mfa.enroll({ factorType:"totp", issuer:"ERP Morelos", friendlyName:"ERP Morelos " + Date.now() });
+          return sb.auth.mfa.enroll({ factorType:"totp", issuer:"SIGEFLOT", friendlyName:"SIGEFLOT " + Date.now() });
         }).then(function(r){
           if(r.error){ a.disabled = false; msg.className = "msg err"; msg.textContent = r.error.message; return; }
           var d = r.data; sec.innerHTML = "";
@@ -1159,7 +1159,7 @@
       principales.appendChild(c); return c;
     }
     principal("Libro de mantenimiento", "Archivo ERP_Mantenimiento.xlsx. Se sube una sola vez y alimenta: Unidades en piso, Carga de trabajo y Correctivos, Preventivos, Hojalatería y Pintura, y Control de refacciones faltantes. Revisas el resumen de cada sección y guardas.", "Subir libro", function(){ abrirFrame("carga-libro.html?libro=mantenimiento", "Libro de mantenimiento"); });
-    principal("Libro de catálogos", "Archivo ERP_Catalogos.xlsx. Se sube una sola vez y alimenta: Catálogo de refacciones, Catálogo de unidades y Cronograma de mantenimientos (el ERP lo limpia solo). Revisas el resumen de cada sección y guardas.", "Subir libro", function(){ abrirFrame("carga-libro.html?libro=catalogos", "Libro de catálogos"); });
+    principal("Libro de catálogos", "Archivo ERP_Catalogos.xlsx. Se sube una sola vez y alimenta: Catálogo de refacciones, Catálogo de unidades y Cronograma de mantenimientos (SIGEFLOT lo limpia solo). Revisas el resumen de cada sección y guardas.", "Subir libro", function(){ abrirFrame("carga-libro.html?libro=catalogos", "Libro de catálogos"); });
     principal("Libro de gasto", "Archivo ERP_Gasto.xlsx (armado con Power Query a partir de los archivos de SAP del gasto, los presupuestos y Cargas). Se sube una sola vez y alimenta: Gastos (mantenimiento) y Gasto de combustible, con gasto real, presupuesto, litros y la unidad que cargó cada partida. Revisas el resumen de cada sección y guardas.", "Subir libro", function(){ abrirFrame("carga-libro.html?libro=gasto", "Libro de gasto"); });
     principal("Control de llantas", "Archivo Llantas_Morelos_MES_AÑO_Reparto.xlsx con las pestañas de los 6 CEDIS (las ocultas se ignoran); el mes sale del encabezado. Reemplaza ese mes completo y los anteriores quedan como histórico. Avisa de valores dudosos antes de guardar.", "Subir archivo", function(){ abrirFrame("llantas.html?modo=carga", "Control de llantas"); });
 
