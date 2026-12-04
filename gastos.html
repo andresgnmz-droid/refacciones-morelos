@@ -944,7 +944,7 @@ function pintarCarga(zona){
     "<div class='row' style='align-items:center'><button class='btn' id='bGuardar' type='button'>Guardar en SIGEFLOT</button><span class='msg' id='gMsg'></span></div>";
   zona.appendChild(gc);
 
-  var mismatch = false;
+  var mismatch = false, comparando = false;
   function revisar(){
     var res = $("qRes"); res.textContent = ""; mismatch = false;
     var h = Math.max(1, Math.min(12, +$("qHasta").value || 12)), lineas = [];
@@ -965,7 +965,8 @@ function pintarCarga(zona){
     var requiere = mismatch || menos || criticos;
     $("qForzarBox").hidden = !requiere;
     $("qForzarTxt").textContent = mismatch ? "Los totales no cuadran con SAP; quiero guardar de todos modos." : (menos ? "El archivo trae menos partidas que lo ya guardado; quiero guardar de todos modos." : "El archivo puede estar incompleto; quiero guardar de todos modos.");
-    $("bGuardar").disabled = requiere && !$("qForzar").checked;
+    $("bGuardar").disabled = comparando || (requiere && !$("qForzar").checked);
+    $("bGuardar").dataset.revisando = comparando ? "1" : "";
   }
   function comparar(){
     if(!L.real){ cmp.hidden = true; menos = false; return; }
@@ -973,6 +974,7 @@ function pintarCarga(zona){
     cmp.appendChild(el("h3", "", "Comparación con lo ya guardado"));
     var st = el("p", "sub", "Revisando lo que ya hay en SIGEFLOT…"); cmp.appendChild(st);
     var anio = +$("qAnio").value, cec = L.real.resumen.cecos;
+    comparando = true; revisar();   // no se puede guardar hasta terminar de comparar
     ERP.rest("rpc/gastos_datos", { method:"POST", body:{ p_anio:anio } }).then(function(d){
       var g = [], gn = [], fn = [], m, ult = 0;
       d.real.forEach(function(r){ if(cec[r[0]]){ g[r[2]] = (g[r[2]] || 0) + r[3]; gn[r[2]] = (gn[r[2]] || 0) + r[4]; if(r[2] > ult) ult = r[2]; } });
@@ -1000,7 +1002,7 @@ function pintarCarga(zona){
       else { msg = el("div", "aviso ok"); msg.textContent = nuevos.length || filas.some(function(f){ return f.celdas[4].split(" → ")[0] !== f.celdas[4].split(" → ")[1]; })
         ? "Los meses ya guardados no cambiaron; solo se agregan partidas nuevas." : "Es igual a lo ya guardado."; }
       cmp.appendChild(msg); cmp.appendChild(w);
-    }).catch(function(e){ st.className = "msg warn"; st.textContent = "No se pudo comparar con lo guardado: " + e.message; }).then(revisar);
+    }).catch(function(e){ st.className = "msg warn"; st.textContent = "No se pudo comparar con lo guardado: " + e.message; }).then(function(){ comparando = false; revisar(); });
   }
   ["qAnio", "qHasta", "qReal", "qPlan"].forEach(function(i){ if($(i)) $(i).addEventListener("input", revisar); });
   $("qAnio").addEventListener("change", comparar);

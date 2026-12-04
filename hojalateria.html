@@ -294,7 +294,7 @@
   var TYPO_TERMS = ["REMOSAMIENTO","REMOZAMIENTO","REBOSAMIENTO","REMOSAMINTO","REMOZAMNIENTO","REMOSAMINETO"];
 
   function sbHeaders(extra){ return ERP.headers(extra); }
-  function esc(v){ return v===null||v===undefined ? "" : String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+  function esc(v){ return v===null||v===undefined ? "" : String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
   function money(v){
     if(v===null||v===undefined) return "";
     return "$" + Number(v).toLocaleString("es-MX",{minimumFractionDigits:2, maximumFractionDigits:2});
@@ -346,11 +346,21 @@
   });
 
   // ---------------- Carga inicial ----------------
+  // Supabase entrega como máximo 1000 renglones por consulta: se pide por tramos hasta completar.
+  function traerTodo(consulta){
+    var out = [];
+    function tramo(desde){
+      return fetch(SUPABASE_URL+"/rest/v1/"+consulta+"&limit=1000&offset="+desde, {headers:sbHeaders()}).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); }).then(function(j){
+        out = out.concat(j); return j.length === 1000 ? tramo(desde+1000) : out;
+      });
+    }
+    return tramo(0);
+  }
   function loadAll(){
     return Promise.all([
-      fetch(SUPABASE_URL+"/rest/v1/"+T_CRONO+"?select=*&order=economico", {headers:sbHeaders()}).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); }),
-      fetch(SUPABASE_URL+"/rest/v1/"+T_REMO+"?select=*&order=costo_real.desc", {headers:sbHeaders()}).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); }),
-      fetch(SUPABASE_URL+"/rest/v1/"+T_MOV+"?select=*&order=orden", {headers:sbHeaders()}).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+      traerTodo(T_CRONO+"?select=*&order=economico"),
+      traerTodo(T_REMO+"?select=*&order=costo_real.desc,orden"),
+      traerTodo(T_MOV+"?select=*&order=orden,id")
     ]).then(function(res){
       state.cronograma = res[0];
       state.remo = res[1];
@@ -718,27 +728,40 @@
     return out;
   }
 
+  // Las columnas se buscan por su encabezado (no por posición): si SAP cambia el orden, no se guardan datos revueltos.
+  function columnas(encabezado, nombres, hoja){
+    var norm = function(v){ return String(v==null?"":v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase(); };
+    var h = (encabezado||[]).map(norm), out = {}, faltan = [];
+    nombres.forEach(function(n){ var i = h.indexOf(norm(n)); if(i < 0) faltan.push(n); else out[n] = i; });
+    if(faltan.length) throw new Error("En la pestaña "+hoja+" faltan las columnas: "+faltan.join(", ")+".");
+    return out;
+  }
+  function vacio(v){ return v===null||v===undefined||v===""; }
+  function num(v){ return vacio(v) ? null : Number(v); }
+  function txt(v){ return v ? String(v).trim() : null; }
+
   function parseRemoSheet(wb){
     var ws = findSheet(wb, "Remo");
     if(!ws) throw new Error("No se encontró la pestaña Remo. Elige también Correctivos.xlsx (pestaña Ordenes).");
     var arr = XLSX.utils.sheet_to_json(ws, {header:1, defval:null, raw:true});
+    var c = columnas(arr[0], ["Orden","Clase de orden","Texto breve","Equipo","Costes tot.reales","Centro","Centro de coste","Fecha de referencia","Suma de costes plan","Fecha entrada","Denominación de objeto técnico","Status del sistema"], "Ordenes");
     var all = [];
     for(var r=1; r<arr.length; r++){
       var row = arr[r];
-      if(!row || row[1]===null || row[1]===undefined || row[1]==="") continue;
+      if(!row || vacio(row[c["Orden"]])) continue;
       all.push({
-        orden: Number(row[1]),
-        clase_orden: row[2] ? String(row[2]).trim() : null,
-        texto_breve: row[3] ? String(row[3]).trim() : null,
-        economico: row[4] ? String(row[4]).trim() : null,
-        costo_real: row[5]===null||row[5]===undefined ? null : Number(row[5]),
-        centro: row[6] ? String(row[6]).trim() : null,
-        centro_coste: row[7] ? String(row[7]).trim() : null,
-        fecha_referencia: excelDateToISO(row[8]),
-        costo_plan: row[9]===null||row[9]===undefined ? null : Number(row[9]),
-        fecha_entrada: excelDateToISO(row[10]),
-        denominacion_objeto: row[11] ? String(row[11]).trim() : null,
-        status_sistema: row[12] ? String(row[12]).trim() : null
+        orden: Number(row[c["Orden"]]),
+        clase_orden: txt(row[c["Clase de orden"]]),
+        texto_breve: txt(row[c["Texto breve"]]),
+        economico: txt(row[c["Equipo"]]),
+        costo_real: num(row[c["Costes tot.reales"]]),
+        centro: txt(row[c["Centro"]]),
+        centro_coste: txt(row[c["Centro de coste"]]),
+        fecha_referencia: excelDateToISO(row[c["Fecha de referencia"]]),
+        costo_plan: num(row[c["Suma de costes plan"]]),
+        fecha_entrada: excelDateToISO(row[c["Fecha entrada"]]),
+        denominacion_objeto: txt(row[c["Denominación de objeto técnico"]]),
+        status_sistema: txt(row[c["Status del sistema"]])
       });
     }
     var filtradas = all.filter(function(r){ return isRemosamiento(r.texto_breve); });
@@ -749,23 +772,26 @@
     var ws = findSheet(wb, "Remomov");
     if(!ws) throw new Error("No se encontró la pestaña Remomov. Elige también Correctivos.xlsx (pestaña MaterialOrden).");
     var arr = XLSX.utils.sheet_to_json(ws, {header:1, defval:null, raw:true});
+    // Si el detalle viene pegado dos veces, se usa una sola copia (igual que en Correctivos).
+    arr = window.CORR.limpiarMov(arr).filas;
+    var c = columnas(arr[0], ["Orden","Documento material","Fecha de documento","Material","Texto breve de material","Cantidad","Un.medida de entrada","Importe ML","Fe.contabilización","Cuenta de mayor"], "MaterialOrden");
     var out = [];
     for(var r=1; r<arr.length; r++){
       var row = arr[r];
-      if(!row || row[0]===null || row[0]===undefined || row[0]==="") continue;
-      var orden = Number(row[0]);
+      if(!row || vacio(row[c["Orden"]])) continue;
+      var orden = Number(row[c["Orden"]]);
       if(!ordenSet.has(orden)) continue;
       out.push({
         orden: orden,
-        documento_material: row[1]===null||row[1]===undefined ? null : Number(row[1]),
-        fecha_documento: excelDateToISO(row[2]),
-        material: row[3]===null||row[3]===undefined ? null : Number(row[3]),
-        texto_material: row[4] ? String(row[4]).trim() : null,
-        cantidad: row[5]===null||row[5]===undefined ? null : Number(row[5]),
-        unidad_medida: row[6] ? String(row[6]).trim() : null,
-        importe: row[7]===null||row[7]===undefined ? null : Number(row[7]),
-        fecha_contabilizacion: excelDateToISO(row[8]),
-        cuenta_mayor: row[9]===null||row[9]===undefined ? null : Number(row[9])
+        documento_material: num(row[c["Documento material"]]),
+        fecha_documento: excelDateToISO(row[c["Fecha de documento"]]),
+        material: num(row[c["Material"]]),
+        texto_material: txt(row[c["Texto breve de material"]]),
+        cantidad: num(row[c["Cantidad"]]),
+        unidad_medida: txt(row[c["Un.medida de entrada"]]),
+        importe: num(row[c["Importe ML"]]),
+        fecha_contabilizacion: excelDateToISO(row[c["Fe.contabilización"]]),
+        cuenta_mayor: num(row[c["Cuenta de mayor"]])
       });
     }
     return out;
@@ -826,6 +852,7 @@
       try{
         var wb = unirLibros(wbs);
         var cronoRows = parseCronogramaSheet(wb);
+        if(!cronoRows.length) throw new Error("La pestaña CRONOGRAMA no trae unidades; no se cambia nada.");
         var remoParsed = parseRemoSheet(wb);
         var ordenSet = new Set(remoParsed.filtradas.map(function(r){ return r.orden; }));
         var movRows = parseRemomovSheet(wb, ordenSet);
@@ -878,7 +905,8 @@
     var cronoUpsert = p.cronoDiff.altas.concat(p.cronoDiff.cambios);
     var cronoBajaEcos = p.cronoDiff.bajas.map(function(r){ return r.economico; });
     var remoUpsert = p.remoDiff.altas.concat(p.remoDiff.cambios);
-    var ordenList = Array.from(p.ordenSet);
+    // Solo se reemplaza el material de las órdenes que sí traen renglones en el archivo; las demás conservan lo guardado.
+    var ordenList = Array.from(new Set(p.movRows.map(function(m){ return m.orden; })));
 
     function step1_upsertCrono(){
       if(cronoUpsert.length === 0) return Promise.resolve();

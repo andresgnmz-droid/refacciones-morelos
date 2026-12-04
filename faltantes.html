@@ -267,10 +267,23 @@ function cargarVista(){
   });
 }
 function cargarExistencias(){
-  ERP.rest("inventario_data?select=items&id=eq.1").then(function(r){
-    var m={}; ((r&&r[0]&&r[0].items)||[]).forEach(function(it){ m[String(it.codigo)]=it.cedis||{}; });
-    EXIST=m; pintarTabla();
-  }).catch(function(){ EXIST={}; pintarTabla(); });
+  /* Primero el catálogo de refacciones vigente (columnas mat, ce, libre). Si el usuario no puede leerlo, el inventario anterior. */
+  function delCatalogo(){
+    return ERP.rest("catalogo_refacciones_datos?select=datos&id=eq.1").then(function(r){
+      var d=r&&r[0]&&r[0].datos; if(!d||!d.rows||!d.cols) throw new Error("sin catálogo");
+      var iM=d.cols.indexOf("mat"), iC=d.cols.indexOf("ce"), iL=d.cols.indexOf("libre"), m={};
+      if(iM<0||iC<0||iL<0) throw new Error("catálogo sin columnas");
+      d.rows.forEach(function(x){ var k=String(x[iM]); (m[k]=m[k]||{})[x[iC]]=x[iL]; });
+      return m;
+    });
+  }
+  function anterior(){
+    return ERP.rest("inventario_data?select=items&id=eq.1").then(function(r){
+      var m={}; ((r&&r[0]&&r[0].items)||[]).forEach(function(it){ m[String(it.codigo)]=it.cedis||{}; });
+      return m;
+    });
+  }
+  delCatalogo().catch(anterior).then(function(m){ EXIST=m; pintarTabla(); }).catch(function(){ EXIST={}; pintarTabla(); });
 }
 function armarCedis(){
   var presentes={}; LINEAS.forEach(function(l){ presentes[l.centro]=1; });

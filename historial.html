@@ -142,7 +142,20 @@
 (function(){
   "use strict";
   var SB_URL = "https://aoutudbxwawlnbwvypir.supabase.co";
-  var TABLAS = ["catalogo_unidades","hojalateria_cronograma","hojalateria_remo","hojalateria_remomov","unidades_piso","personal","preventivos_programa","preventivos_ordenes","preventivos_ordmov","preventivos_bajas","preventivos_cargas","historial_cambios","snapshots"];
+  // Tabla y su llave (para pedir por tramos en un orden estable).
+  var TABLAS = {
+    catalogo_unidades:"economico", catalogo_unidades_ficha:"economico", catalogo_dotaciones:"economico,combustible_codigo", catalogo_virtuales:"economico",
+    catalogo_cronograma_servicios:"economico,servicio,anio,mes", catalogo_refacciones_datos:"id", inventario_data:"id",
+    hojalateria_cronograma:"economico", hojalateria_remo:"orden", hojalateria_remomov:"id",
+    preventivos_programa:"periodo,economico,servicio", preventivos_ordenes:"orden", preventivos_ordmov:"id", preventivos_bajas:"economico", preventivos_cargas:"periodo",
+    unidades_piso:"economico", unidades_piso_datos:"id", unidades_piso_salidas:"eco", unidades_piso_ajustes:"eco", unidades_piso_cortes:"corte", unidades_cargas_ultimas:"economico",
+    correctivos_datos:"id", faltantes_datos:"id", llantas_cargas:"periodo", llantas_lecturas:"periodo,economico", llantas_propuestas:"periodo",
+    gastos_real:"id", gastos_plan:"anio,ceco,clase", gastos_cargas:"id",
+    combustible_real:"id", combustible_plan:"anio,ceco,clase", combustible_plan_litros:"anio,ceco,clase", combustible_cargas:"id", combustible_correcciones:"id", combustible_concentrados:"id",
+    bitacora_km:"economico,fecha", cargas_km:"documento",
+    personal:"id", roles:"rol", modulos:"modulo", permisos:"rol,modulo", historial_cambios:"id", snapshots:"id"
+  };
+  var MAX_HISTORIAL = 20000;
   var AUDITADAS = ["catalogo_unidades","hojalateria_cronograma","hojalateria_remo","hojalateria_remomov","unidades_piso","personal","preventivos_programa","preventivos_ordenes","preventivos_bajas","preventivos_cargas"];
 
   function $(id){ return document.getElementById(id); }
@@ -197,7 +210,8 @@
 
   function buscar(){
     $("mCambios").textContent = "Buscando…"; $("mCambios").className="msg";
-    var q = "historial_cambios?select=*&order=cambiado_at.desc&limit=200";
+    // Sin filtro de tabla se ordena por id (mismo orden que la fecha, pero con índice): evita que la consulta expire.
+    var q = "historial_cambios?select=*&order=" + ($("fTabla").value ? "cambiado_at.desc" : "id.desc") + "&limit=200";
     if($("fTabla").value) q += "&tabla=eq."+encodeURIComponent($("fTabla").value);
     if($("fOp").value) q += "&operacion=eq."+$("fOp").value;
     if($("fLlave").value.trim()) q += "&llave=ilike."+encodeURIComponent("*"+$("fLlave").value.trim()+"*");
@@ -251,36 +265,55 @@
   /* respaldo completo */
   function traerTodo(tabla){
     var out = [], paso = 1000;
+    function historial(antesDe){
+      // Solo los cambios más recientes, avanzando por id para que ninguna consulta tarde demasiado.
+      return get("historial_cambios?select=*&order=id.desc&limit="+paso+(antesDe ? "&id=lt."+antesDe : "")).then(function(rows){
+        out = out.concat(rows);
+        return rows.length === paso && out.length < MAX_HISTORIAL ? historial(rows[rows.length-1].id) : out;
+      });
+    }
+    var cols = tabla === "snapshots" ? "id,tabla,periodo,filas,tomado_at" : "*";
     function pag(desde){
-      return get(tabla+"?select=*&limit="+paso+"&offset="+desde).then(function(rows){
+      return get(tabla+"?select="+cols+"&order="+TABLAS[tabla]+"&limit="+paso+"&offset="+desde).then(function(rows){
         out = out.concat(rows);
         return rows.length === paso ? pag(desde+paso) : out;
       });
     }
-    return pag(0);
+    return tabla === "historial_cambios" ? historial(null) : pag(0);
+  }
+  // Excel admite máximo 32,767 caracteres por celda: los datos largos se reparten en varias columnas.
+  function aCeldas(r){
+    var o = {};
+    Object.keys(r).forEach(function(k){
+      var v = r[k];
+      if(v !== null && typeof v === "object") v = JSON.stringify(v);
+      if(typeof v === "string" && v.length > 32000){
+        for(var i = 0, n = 1; i < v.length; i += 32000, n++) o[k+"_parte"+n] = v.slice(i, i+32000);
+      } else o[k] = v;
+    });
+    return o;
   }
   $("bRespaldo").addEventListener("click", function(){
     var btn = $("bRespaldo"), m = $("mRespaldo");
     btn.disabled = true; m.className = "msg"; m.textContent = "Preparando…";
-    var wb = XLSX.utils.book_new(), i = 0, resumen = [];
+    var wb = XLSX.utils.book_new(), i = 0, resumen = [], fallas = [], nombres = Object.keys(TABLAS);
     (function sig(){
-      if(i >= TABLAS.length){
-        var hoja = XLSX.utils.json_to_sheet(resumen);
-        XLSX.utils.book_append_sheet(wb, hoja, "_resumen");
-        var f = new Date().toISOString().slice(0,10);
-        XLSX.writeFile(wb, "respaldo_SIGEFLOT_"+f+".xlsx");
-        m.textContent = "Listo. Guarda el archivo en tu nube."; btn.disabled = false; return;
+      if(i >= nombres.length){
+        try{
+          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumen), "_resumen");
+          XLSX.writeFile(wb, "respaldo_SIGEFLOT_"+new Date().toISOString().slice(0,10)+".xlsx", { compression:true });
+          m.className = fallas.length ? "msg err" : "msg";
+          m.textContent = fallas.length ? "Se descargó, pero NO se pudieron leer: "+fallas.join(", ")+"." : "Listo. Guarda el archivo en tu nube.";
+        }catch(e){ m.className = "msg err"; m.textContent = "No se pudo armar el archivo: "+e.message; }
+        btn.disabled = false; return;
       }
-      var t = TABLAS[i++];
-      m.textContent = "Leyendo "+t+" ("+i+" de "+TABLAS.length+")…";
+      var t = nombres[i++];
+      m.textContent = "Leyendo "+t+" ("+i+" de "+nombres.length+")…";
       traerTodo(t).then(function(rows){
-        resumen.push({ tabla:t, renglones:rows.length });
-        if(t==="snapshots") rows = rows.map(function(r){ return { id:r.id, tabla:r.tabla, periodo:r.periodo, filas:r.filas, tomado_at:r.tomado_at }; });
-        var ws = rows.length ? XLSX.utils.json_to_sheet(rows.map(function(r){
-          var o = {}; Object.keys(r).forEach(function(k){ var v=r[k]; o[k] = (v!==null && typeof v==="object") ? JSON.stringify(v) : v; }); return o;
-        })) : XLSX.utils.aoa_to_sheet([["(sin renglones)"]]);
+        resumen.push({ tabla:t, renglones:rows.length, nota: t==="historial_cambios" ? "solo los "+MAX_HISTORIAL+" cambios más recientes" : "" });
+        var ws = rows.length ? XLSX.utils.json_to_sheet(rows.map(aCeldas)) : XLSX.utils.aoa_to_sheet([["(sin renglones)"]]);
         XLSX.utils.book_append_sheet(wb, ws, t.slice(0,31));
-      }).then(sig, function(e){ m.textContent = "Error en "+t+": "+e.message; m.className="msg err"; btn.disabled=false; });
+      }).catch(function(e){ fallas.push(t); resumen.push({ tabla:t, renglones:"", nota:"NO se pudo leer: "+e.message }); }).then(sig);
     })();
   });
 

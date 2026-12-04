@@ -538,7 +538,11 @@ function aplicarCatalogo(listas){
   function get(q){ return fetch(ERP.URL + "/rest/v1/" + q, { headers:ERP.headers() }).then(function(r){ return r.ok ? r.json() : []; }).catch(function(){ return []; }); }
   return Promise.all([
     pend.length ? get("catalogo_unidades?activo=eq.true&select=economico,ruta&limit=2000") : Promise.resolve([]),
-    get("combustible_correcciones?select=ceco,fecha,litros,eco_sap,eco_correcto,operador,nota&limit=5000")
+    (function todas(desde, acum){   // máximo 1000 por consulta
+      return get("combustible_correcciones?select=ceco,fecha,litros,eco_sap,eco_correcto,operador,nota&order=id&limit=1000&offset=" + desde).then(function(r){
+        acum = acum.concat(r); return r.length === 1000 ? todas(desde + 1000, acum) : acum;
+      });
+    })(0, [])
   ]).then(function(x){
     var ruta = {}; x[0].forEach(function(u){ if(u.ruta) ruta[u.economico] = u.ruta; });
     pend.forEach(function(f){
@@ -677,6 +681,27 @@ function pintarCarga(zona){
   var fa = el("div", "f"); fa.innerHTML = "<label>Año</label><input id='qAnio' type='number' value='" + anio + "' style='width:100px'>"; fila.appendChild(fa);
   var b = el("button", "btn", "Guardar en SIGEFLOT"); b.type = "button"; b.id = "bGuardar"; fila.appendChild(b);
   var m = el("p", "msg"); m.id = "gMsg"; fila.appendChild(m); zona.appendChild(fila);
+  /* Cada carga reemplaza el año de los centros que trae: si el archivo ya no incluye meses guardados, se pide confirmarlo. */
+  var aviso = el("div", "aviso bad"); aviso.hidden = true; zona.insertBefore(aviso, fila);
+  function revisarMeses(){
+    aviso.hidden = true; b.disabled = false; b.dataset.revisando = "";
+    if(!ar.filas.length) return;
+    var an = +$("qAnio").value; b.disabled = true; b.dataset.revisando = "1";
+    ERP.rest("rpc/combustible_datos", { method:"POST", body:{ p_anio:an } }).then(function(d){
+      var trae = {}, cecos = {}, pierde = {};
+      ar.filas.forEach(function(f){ cecos[f.c] = 1; trae[f.c + "|" + (+f.f.slice(5, 7))] = 1; });
+      d.real.forEach(function(r){ if(cecos[r[0]] && !trae[r[0] + "|" + r[2]]) pierde[r[2]] = 1; });
+      var meses = Object.keys(pierde).map(Number).sort(function(x, y){ return x - y; });
+      b.dataset.revisando = ""; b.disabled = false;
+      if(!meses.length) return;
+      aviso.hidden = false; aviso.textContent = "El archivo NO trae gasto de " + meses.map(function(m){ return MESL[m - 1]; }).join(", ") + " para algunos centros de coste que ya lo tienen guardado; al guardar se borraría. ";
+      var lb = el("label"), ck = el("input"); ck.type = "checkbox"; lb.appendChild(ck); lb.appendChild(document.createTextNode(" Quiero guardar de todos modos."));
+      aviso.appendChild(lb); b.disabled = true;
+      ck.addEventListener("change", function(){ b.disabled = !ck.checked; });
+    }).catch(function(){ b.dataset.revisando = ""; b.disabled = false; });
+  }
+  $("qAnio").addEventListener("change", revisarMeses);
+  revisarMeses();
   b.addEventListener("click", function(){
     var a = +$("qAnio").value; b.disabled = true; m.className = "msg"; m.textContent = "Guardando…";
     var pasos = Promise.resolve(null);

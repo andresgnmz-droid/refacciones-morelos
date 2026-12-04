@@ -151,12 +151,14 @@ function cargarModulo(mod, file, host, revisar, resultados){
           if(!fin) return listo("err","Tardó demasiado en leer el libro.","err");
           if(!mod.f.leido(doc)) return listo("err","No se guardó: "+(mod.f.texto(doc)||"no se pudo leer").slice(0,200),"err");
           if(revisar) return listo("ok","Listo: revisa el resumen y pulsa Guardar en este panel.","revisar");
+          esperar(function(){ var x=doc.querySelector(mod.btn); return !x||!x.dataset.revisando; }, 60000).then(function(){
           var b=doc.querySelector(mod.btn);
-          if(!b||b.disabled) return listo("err","No se guardó: el botón de guardar no está disponible (¿tu usuario puede editar esta sección?).","err");
+          if(!b||b.disabled) return listo("err","No se guardó: la sección pide revisión (cárgala desde su propia pantalla) o tu usuario no puede editarla.","err");
           est.textContent="Guardando…"; b.click();
           esperar(function(){ return mod.f.fin(doc)!==null; }, 300000, 500).then(function(fin2){
             var r=fin2?mod.f.fin(doc):null, m=(mod.f.texto(doc)||"").slice(0,220);
             if(r==="ok") listo("ok","Guardado. "+m,"ok"); else listo("err","No se guardó: "+(m||"tardó demasiado"),"err");
+          });
           });
         });
       });
