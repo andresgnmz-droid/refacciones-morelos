@@ -262,9 +262,11 @@ function calcular(wb, corte, ctx){
     vistos[doc]=1;
     kmrows.push({ documento:doc, fecha:f, economico:e, km:num(val(c,C,"Valor de contador")), diferencia:num(val(c,C,"Diferencia val. cont.")), anulado:!!str(val(c,C,"Indicador anulación")), creado_por:str(val(c,C,"Creado por"))||null });
   });
-  var units=[], sinCruce=[], sinIngreso=[], sinCatalogo=[];
+  var units=[], sinCruce=[], sinIngreso=[], sinCatalogo=[], yaVistos={}, repetidos=[];
   U.forEach(function(r){
     var e=str(val(r,U,"ECONÓMICO")); if(!e) return;
+    if(yaVistos[e]){ repetidos.push(e); return; }
+    yaVistos[e]=1;
     var centro=RC[e.slice(0,3)];
     if(!centro){ avisos.push("El económico "+e+" tiene un prefijo que no reconozco; se omitió."); return; }
     var fechas=C.filter(function(c){ return str(val(c,C,"Equipo"))===e&&str(val(c,C,"UnidadCaracterística"))==="l"; }).map(function(c){ return fechaISO(val(c,C,"Fecha")); }).filter(Boolean);
@@ -307,6 +309,7 @@ function calcular(wb, corte, ctx){
       marca:cat?cat.marca:"", modelo:cat?cat.modelo:"", area:cat?cat.area:"", lines:lines, mats:ms, ords:ords });
   });
   if(!units.length) throw new Error("No encontré unidades en la pestaña UPiso.");
+  if(repetidos.length) avisos.push("Venían repetidos en UnidadesPiso (se tomó el primer renglón): "+repetidos.join(", ")+".");
   if(sinCruce.length) avisos.push("Sin cruce de mecánico con la tabla de personal: "+sinCruce.join(", ")+".");
   if(sinIngreso.length) avisos.push("Sin carga de combustible (no hay fecha de ingreso): "+sinIngreso.join(", ")+".");
   if(sinCatalogo.length) avisos.push("No están en el catálogo de unidades (sin marca/modelo/área): "+sinCatalogo.join(", ")+".");
@@ -381,6 +384,7 @@ function contexto(){
     if(!confirm("¿Reemplazar el corte vigente por el del "+fCorta(c)+" con "+PENDIENTE.units.length+" unidades?")) return;
     b.disabled=true; m.className="msg"; m.textContent="Guardando…";
     var datos={ corte:c, units:PENDIENTE.units };
+    var errKm="";
     ERP.rest("unidades_piso_datos?on_conflict=id",{ method:"POST", body:[{ id:1, corte:c, datos:datos, actualizado_at:new Date().toISOString() }], prefer:"resolution=merge-duplicates,return=minimal" }).then(function(){
       var ult=(PENDIENTE.ultimas||[]).map(function(u){ u.corte=c; u.updated_at=new Date().toISOString(); return u; });
       if(!ult.length) return null;
@@ -394,9 +398,9 @@ function contexto(){
         m.textContent="Guardando lecturas de km… "+Math.min(i,km.length)+" de "+km.length;
         return ERP.rest("cargas_km?on_conflict=documento",{ method:"POST", body:parte, prefer:"resolution=merge-duplicates,return=minimal" }).then(lote);
       }
-      return lote().then(function(){ return nUlt; }, function(){ return nUlt; });
+      return lote().then(function(){ return nUlt; }, function(e){ errKm=e.message; return nUlt; });
     }).then(function(nUlt){
-      b.disabled=false; $("filaGuardar").hidden=true; m.className="msg ok"; m.textContent="Listo: corte del "+fCorta(c)+" con "+datos.units.length+" unidades"+(nUlt?" y última carga/km de "+nUlt+" equipos.":"."); PENDIENTE=null; infoActual();
+      b.disabled=false; $("filaGuardar").hidden=true; m.className="msg ok"; m.textContent="Listo: corte del "+fCorta(c)+" con "+datos.units.length+" unidades"+(nUlt?" y última carga/km de "+nUlt+" equipos.":".")+(errKm?" OJO: las lecturas de km no se guardaron ("+errKm+"); vuelve a cargar el archivo.":""); PENDIENTE=null; infoActual();
     }).catch(function(e){ b.disabled=false; m.className="msg err"; m.textContent="No se pudo guardar: "+e.message; });
   });
 }

@@ -416,9 +416,13 @@
 
   function arrancarApp(){
     $("acceso").hidden = true; $("app").hidden = false;
-    var rolTxt = (rolesTxt[perfil.rol] || perfil.rol);
-    $("who").textContent = "";
-    var b = el("b", "", perfil.nombre); $("who").appendChild(b); $("who").appendChild(document.createTextNode(rolTxt));
+    function quien(){
+      $("who").textContent = "";
+      var b = el("b", "", perfil.nombre); $("who").appendChild(b); $("who").appendChild(document.createTextNode(rolesTxt[perfil.rol] || perfil.rol));
+    }
+    quien();
+    // Al arrancar sin sesión los nombres de rol no se pueden leer: se piden de nuevo ya con sesión.
+    if(!rolesLista.length) cargarCatalogos().then(quien).catch(function(){});
     if(!armada){
       armada = true;
       TABS.forEach(function(tab){
@@ -546,8 +550,8 @@
       var go = el("button", "btn ghost", "Abrir histórico y respaldo"); go.style.alignSelf = "flex-start";
       go.addEventListener("click", function(){ location.hash = "historial"; }); cH.appendChild(go);
       g.appendChild(cH);
-      Promise.all([ json("snapshots?select=tomado_at&order=tomado_at.desc&limit=1"), json("historial_cambios?select=cambiado_at&order=cambiado_at.desc&limit=1"), count("historial_cambios?select=id") ]).then(function(r){
-        pH.textContent = "Última foto semanal: " + (r[0][0] ? fmtFecha(r[0][0].tomado_at) : "aún ninguna") + ". Último cambio registrado: " + (r[1][0] ? fmtFecha(r[1][0].cambiado_at) : "ninguno") + ". Cambios guardados: " + r[2] + ".";
+      Promise.all([ json("snapshots?select=tomado_at&order=tomado_at.desc&limit=1"), json("historial_cambios?select=cambiado_at&order=id.desc&limit=1") ]).then(function(r){
+        pH.textContent = "Última foto semanal: " + (r[0][0] ? fmtFecha(r[0][0].tomado_at) : "aún ninguna") + ". Último cambio registrado: " + (r[1][0] ? fmtFecha(r[1][0].cambiado_at) : "ninguno") + ".";
         if(estado.textContent === "Conectando…"){ estado.textContent = "En línea"; }
       }).catch(fail);
     }

@@ -274,11 +274,21 @@ function mesDeNombre(n,wb){
 }
 function mesTxt(p){ var x=String(p).slice(0,7).split("-"); return MESES[+x[1]-1]+" "+x[0]; }
 function money(n){ return "$"+n.toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+/* Supabase entrega máximo 1000 renglones por consulta: se pide por tramos. */
+function ordenesOtrosMeses(per){
+  var out=[];
+  function tramo(desde){
+    return ERP.rest("preventivos_ordenes?select=orden,periodo&periodo=neq."+per+"&order=orden&limit=1000&offset="+desde).then(function(r){
+      r=r||[]; out=out.concat(r); return r.length===1000?tramo(desde+1000):out;
+    });
+  }
+  return tramo(0);
+}
 function contextoPrev(per){
   return Promise.all([
     ERP.rest("preventivos_bajas?select=economico,baja_desde").catch(function(){ return []; }),
     ERP.rest("unidades_piso_datos?select=datos&id=eq.1").catch(function(){ return []; }),
-    per?ERP.rest("preventivos_ordenes?select=orden,periodo&periodo=neq."+per+"&limit=100000").catch(function(){ return []; }):Promise.resolve([])
+    per?ordenesOtrosMeses(per).catch(function(){ return []; }):Promise.resolve([])
   ]).then(function(r){
     var otras={}; (r[2]||[]).forEach(function(x){ otras[x.orden]=String(x.periodo).slice(0,10); });
     var u=(r[1]&&r[1][0]&&r[1][0].datos&&r[1][0].datos.units)||[];
