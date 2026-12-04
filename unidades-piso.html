@@ -612,7 +612,7 @@ function vMec(){
   const ks=Object.keys(by).sort((a,b)=>by[b].length-by[a].length||a.localeCompare(b));
   if(!ks.length)return `<div class="empty">No hay unidades con este filtro.</div>`;
   return `<div class="mgrid">`+ks.map(k=>{const L=by[k];const pend=L.flatMap(u=>u.L).filter(pend3).length;const ab=L.reduce((s,u)=>s+u.corrAb.length,0);
-   return `<section class="panel mcard"><div><h3>${esc(k)}</h3><div class="note">${L.length} unidad${L.length>1?"es":""} en piso · ${ab} correctivo${ab===1?"":"s"} abierto${ab===1?"":"s"} · ${pend} refacción${pend===1?"":"es"} por llegar</div></div>`+
+   return `<section class="panel mcard"><div><h3>${esc(k)}</h3><div class="note">${L.length} unidad${L.length>1?"es":""} en piso · ${ab} correctivo${ab===1?"":"s"} abierto${ab===1?"":"s"} · ${pend} ${pend===1?"refacción":"refacciones"} por llegar</div></div>`+
    L.sort((a,b)=>(b.days??-1)-(a.days??-1)).map(u=>`<div class="mu s-${u.state}"><span><b class="mono">${u.eco}</b> <span class="muted">${esc(u.falla.toLowerCase())}</span></span><span class="pill" title="${UST[u.state]}">${u.days==null?"s/d":u.days+" d"}</span></div>`).join("")+`</section>`}).join("")+`</div>`;
 }
 const AGRP=[["sin","Sin pedidos desde su ingreso","crit"],["atr","Refacciones sin llegar","warn"],["ok","Material completo y la unidad sigue en piso","info"],["adm","Detenidas por gestoría o corralón","info"]];
