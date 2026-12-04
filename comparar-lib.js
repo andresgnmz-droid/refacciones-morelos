@@ -1,4 +1,4 @@
-/* Comparador reutilizable del ERP (botón "Comparar" de cada sección).
+/* Comparador reutilizable de SIGEFLOT (botón "Comparar" de cada sección).
    Cada sección calcula sus propias cifras y usa estas piezas para pintarlas igual en todos lados:
      ERPCMP.ZONAS / zonaDe(cedis)         las dos zonas (Soler y Muñiz) y a cuál pertenece cada CEDIS
      ERPCMP.chips(host, opciones, sel, max, alCambiar)   selección múltiple con botones (mínimo 2 para comparar)

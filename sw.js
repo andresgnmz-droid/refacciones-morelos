@@ -1,8 +1,8 @@
-/* Modo sin conexión del ERP Automotriz Morelos.
+/* Modo sin conexión de SIGEFLOT.
    Guarda en el equipo las páginas, las librerías y la última respuesta de Supabase,
    para poder consultar la información ya cargada cuando no hay internet.
    Si cambias este archivo, sube el número de VERSION. */
-var VERSION = "v55";
+var VERSION = "v56";
 var SHELL = "erp-paginas-" + VERSION;
 var LIBS = "erp-librerias-" + VERSION;
 var DATOS = "erp-datos-" + VERSION;

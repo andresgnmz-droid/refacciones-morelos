@@ -586,7 +586,7 @@ function copiarEstado(){
   (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){ say("mEst","Aviso copiado ("+v.length+" unidades).","ok"); }).catch(function(){ say("mEst","No pude copiar.","err"); });
 }
 
-if(!ERP.token()){ say("mBit","Abre esta página desde el ERP con tu sesión iniciada.","err"); $("bBit").disabled=true; $("bSap").disabled=true; $("bVer").disabled=true; $("bEst").disabled=true; return; }
+if(!ERP.token()){ say("mBit","Abre esta página desde SIGEFLOT con tu sesión iniciada.","err"); $("bBit").disabled=true; $("bSap").disabled=true; $("bVer").disabled=true; $("bEst").disabled=true; return; }
 var hoy=new Date(); $("mes").value=hoy.getFullYear()+"-"+("0"+(hoy.getMonth()+1)).slice(-2);
 infoSap();
 $("bVer").addEventListener("click",ver);

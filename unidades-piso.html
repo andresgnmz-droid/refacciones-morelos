@@ -636,7 +636,7 @@ function vAlertas(){
     <h3 style="margin-top:16px">Cómo te llegan</h3>
     <ul><li><b>En esta página:</b> contador en la pestaña, motivo en cada unidad y resumen. Ya funciona.</li>
      <li><b>Resumen para copiar</b> a WhatsApp o correo. Ya funciona (abajo).</li>
-     <li><b>Aviso automático diario</b> al celular o correo: por definir. Necesita que el cruce corra solo sobre los datos del ERP, no sobre un archivo cargado a mano.</li></ul></section>
+     <li><b>Aviso automático diario</b> al celular o correo: por definir. Necesita que el cruce corra solo sobre los datos de SIGEFLOT, no sobre un archivo cargado a mano.</li></ul></section>
    <section class="panel box" style="grid-column:1/-1"><h3>Resumen para enviar</h3>
     <textarea id="resumen" readonly rows="${Math.min(14,txt.split("\n").length+1)}">${esc(txt)}</textarea>
     <div class="dctl" style="margin-top:8px"><button class="mini-btn" id="copiar">Copiar resumen</button><span class="note" id="copiado"></span></div></section></div>`;
@@ -657,7 +657,7 @@ function vHist(){
    <section class="panel box"><h3>Cortes guardados</h3>
     <div class="scroll"><table class="ltab"><thead><tr><th>Corte</th><th>En piso</th><th>Sin pedidos</th><th>Esperando</th><th>Completo</th><th>Trámite</th><th>Mediana</th></tr></thead><tbody>${list.map(s=>`<tr><td class="mono nw">${fmt(s.corte)}${s.corte===DATA.corte&&!saved?' <span class="badge">sin guardar</span>':''}</td><td class="mono">${s.total}</td><td class="mono">${s.sin}</td><td class="mono">${s.esp}</td><td class="mono">${s.ok}</td><td class="mono">${s.adm??"—"}</td><td class="mono">${s.med==null?"—":s.med+" d"}</td></tr>`).join("")}</tbody></table></div>
     <div class="dctl" style="margin-top:8px"><button class="mini-btn" id="guardar">Guardar el corte del ${fmt(DATA.corte)}</button></div>
-    <div class="note" style="margin-top:8px">Los cortes guardados se conservan en la base de datos del ERP para medir tiempos por tipo de falla y por mecánico. Solo quien administra esta pestaña puede guardar un corte.</div></section></div>`;
+    <div class="note" style="margin-top:8px">Los cortes guardados se conservan en la base de datos de SIGEFLOT para medir tiempos por tipo de falla y por mecánico. Solo quien administra esta pestaña puede guardar un corte.</div></section></div>`;
 }
 function vNotas(){
   return `<div class="cols">
@@ -689,7 +689,7 @@ function vNotas(){
    <li>Cómo llegan los avisos: contador en la página y resumen para copiar ya están. Falta el aviso automático (push o correo) y a qué hora.</li>
    <li>Los umbrales de 3, 3, 7 y 15 días son de arranque. Ajústalos en la pestaña Alertas.</li>
    <li>Valores del motivo de espera: Refacción, Mano de obra, Servicio externo, Diagnóstico, Gestoría, Corralón y Otro.</li>
-   <li>Fechas capturadas, motivos, umbrales y cortes se guardan solo en este navegador. Las salidas de taller sí se comparten. En el ERP todo iría a Supabase.</li></ul></section></div>`;
+   <li>Fechas capturadas, motivos, umbrales y cortes se guardan solo en este navegador. Las salidas de taller sí se comparten. En SIGEFLOT todo iría a Supabase.</li></ul></section></div>`;
 }
 /* ---------- COMPARAR (solo administrador): CEDIS o zonas lado a lado ---------- */
 function vComparar(){return'<div id="cmpHost"></div>'}

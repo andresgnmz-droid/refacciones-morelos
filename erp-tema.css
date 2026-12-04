@@ -1,4 +1,4 @@
-/* Tema compartido del ERP (liquid glass · paleta "Primavera de Morelos").
+/* Tema compartido de SIGEFLOT (liquid glass · paleta "Primavera de Morelos").
    Lo cargan erp.html y todos los módulos. Los colores se cambian SOLO aquí.
    Las superficies de los módulos (--surface) siguen opacas a propósito: las tablas deben leerse bien. */
 
@@ -61,7 +61,7 @@ body::before{
 }
 
 /* Vidrio. Respaldo opaco si el equipo no soporta el desenfoque, si pide menos transparencia
-   o si el ERP detecta un equipo modesto (clase "lite" en <html>). */
+   o si SIGEFLOT detecta un equipo modesto (clase "lite" en <html>). */
 :is(.glass, html.shell .login, html.shell .side, html.shell .mbar, html.shell .kpi, html.shell .card, html.shell .subnav){
   background:var(--glass-bg);border:1px solid var(--glass-line);box-shadow:var(--glass-shadow);
   -webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);

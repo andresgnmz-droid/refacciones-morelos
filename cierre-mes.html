@@ -964,7 +964,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       set('CAMIONETAS GASOLINA', L(pre, 'MAGNA CAM')); set('MONTACARGAS', L(pre, 'MONTACARGAS')); out[ced] = p; });
     return out;
   }
-  // filas de la tabla combustible_plan_litros del ERP ({ceco, clase, m1..m12}) -> mismo formato de libro
+  // filas de la tabla combustible_plan_litros de SIGEFLOT ({ceco, clase, m1..m12}) -> mismo formato de libro
   function libroFromPlan(rows, month) {
     const R = { 'R9999|6011006': 'DIÉSEL', 'R0990|6011002': 'GAS L.P. AUTOS', 'R0992|6011002': 'GAS L.P. CAM PR', 'V0001|6011002': 'GAS L.P. CAMIO', 'R0991|6011001': 'MOTOCICLETAS', 'A0003|6011001': 'MAGANA AUTOS', 'V0001|6011001': 'MAGNA CAM', 'T0001|6011002': 'MONTACARGAS', 'V0001|6011006': 'DIÉSEL CAMIONE' }; const out = {};
     rows.forEach(r => { const m = /^(M[A-Z]{2})([RTVA]\d{4})$/.exec(String(r.ceco || '').trim()); if (!m) return; const rub = R[m[2] + '|' + String(r.clase).trim()]; if (rub) out[m[1] + '|' + rub] = { lit: num(r['m' + month]) || 0, cos: 0 }; });
@@ -1241,13 +1241,13 @@ $('go').onclick=async()=>{
     let catalog=DEFAULT_CATALOG, budgets={}, prevMap=DEFAULT_PREV;
     if(prevFile){ log('Leyendo reporte anterior…'); const p=await Core.readPrevReport(await readBuf(prevFile)); if(p.catalog.length){ catalog=p.catalog; budgets=p.budgets; prevMap=p.prev; log(`Catálogo y km finales tomados del reporte anterior: ${catalog.length} unidades`);} else log('No pude leer unidades del reporte anterior; uso el catálogo incluido.'); }
     else log(`Sin reporte anterior cargado: uso el catálogo y los km finales de octubre 2026 incluidos (${catalog.length} unidades)`);
-    // presupuesto en litros (apartado de cada hoja): libro GASTOS_COMBUSTIBLE si lo subieron; si no, el presupuesto del ERP
+    // presupuesto en litros (apartado de cada hoja): libro GASTOS_COMBUSTIBLE si lo subieron; si no, el presupuesto de SIGEFLOT
     let presSrc=null, presTxt='';
     const gf=[...files].find(([n])=>/gastos[_ ]?combustible/i.test(n));
     if(gf){ try{ presSrc=Core.parseLibro(XLSX.read(await readBuf(gf[1]),{type:'array'}),month,year); presTxt='el libro '+gf[0]; }catch(e){ log('Libro de presupuesto: '+e.message); } }
-    if(!presSrc && window.ERP && ERP.token && ERP.token()){ try{ const rows=await ERP.rest('combustible_plan_litros?anio=eq.'+year+'&select=ceco,clase,m'+month); if(rows&&rows.length){ presSrc=Core.libroFromPlan(rows,month); presTxt='el presupuesto del ERP'; } }catch(e){ log('No pude leer el presupuesto del ERP: '+e.message); } }
+    if(!presSrc && window.ERP && ERP.token && ERP.token()){ try{ const rows=await ERP.rest('combustible_plan_litros?anio=eq.'+year+'&select=ceco,clase,m'+month); if(rows&&rows.length){ presSrc=Core.libroFromPlan(rows,month); presTxt='el presupuesto de SIGEFLOT'; } }catch(e){ log('No pude leer el presupuesto de SIGEFLOT: '+e.message); } }
     if(presSrc){ const pb=Core.presFromLibro(presSrc); ['MMCV','MMCU','MMJO','MMPU','MMAX','MMCC'].forEach(c=>{ budgets[c]=Object.assign({},budgets[c]||{},{pres:pb[c]}); }); log('Presupuesto en litros llenado desde '+presTxt); }
-    else log('Sin presupuesto en litros (sin libro ni ERP): se deja el del reporte anterior.');
+    else log('Sin presupuesto en litros (sin libro ni SIGEFLOT): se deja el del reporte anterior.');
     log('Calculando…'); await new Promise(r=>setTimeout(r,30));
     const res=Core.run({cargaFiles,bitWb,sapWb,catalog,month,year,prev:prevMap}); const comp=res.comp;
     log('Armando reporte…'); const rep=Core.buildReport(comp,{month,year,budgets});

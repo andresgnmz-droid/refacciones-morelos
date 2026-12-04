@@ -32,7 +32,7 @@
   "use strict";
   var msg = document.getElementById("msg"), bar = document.getElementById("p"), btn = document.getElementById("go");
   function say(t, c){ msg.textContent = t; msg.className = c || "sub"; }
-  if(!ERP.token()){ say("Abre esta página desde el ERP con tu sesión iniciada.", "mal"); btn.disabled = true; return; }
+  if(!ERP.token()){ say("Abre esta página desde SIGEFLOT con tu sesión iniciada.", "mal"); btn.disabled = true; return; }
   btn.addEventListener("click", function(){
     var fArch = document.getElementById("arch").files[0];
     if(!fArch){ say("Elige primero el archivo concentrados_2026.json de tu computadora.", "mal"); return; }

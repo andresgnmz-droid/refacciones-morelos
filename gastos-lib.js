@@ -111,7 +111,7 @@
         }
       });
       if(malos) avisos.push(malos + " renglones con importes que no se pudieron leer se omitieron.");
-      if(rangoRaro) avisos.push(rangoRaro + " renglones traen un rango de periodos distinto de 1 a 12. El ERP usa el valor de cada mes tal como viene.");
+      if(rangoRaro) avisos.push(rangoRaro + " renglones traen un rango de periodos distinto de 1 a 12. SIGEFLOT usa el valor de cada mes tal como viene.");
       salida = orden.map(function(id){ return mapa[id]; });
       var cecos = {}, mes = new Array(12).fill(0);
       salida.forEach(function(r){ cecos[r.c] = (cecos[r.c] || 0) + 1; r.m.forEach(function(v, j){ mes[j] += v; }); });

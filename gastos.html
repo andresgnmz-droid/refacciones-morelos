@@ -941,7 +941,7 @@ function pintarCarga(zona){
   var gc = el("div", "card");
   gc.innerHTML = "<div class='f'><label for='qNota'>Nota de la carga (opcional)</label><input id='qNota' placeholder='Ej. Cierre de octubre'></div>" +
     "<label id='qForzarBox' class='sub' hidden style='display:flex;gap:8px;align-items:flex-start'><input type='checkbox' id='qForzar' style='margin-top:3px'> <span id='qForzarTxt'></span></label>" +
-    "<div class='row' style='align-items:center'><button class='btn' id='bGuardar' type='button'>Guardar en el ERP</button><span class='msg' id='gMsg'></span></div>";
+    "<div class='row' style='align-items:center'><button class='btn' id='bGuardar' type='button'>Guardar en SIGEFLOT</button><span class='msg' id='gMsg'></span></div>";
   zona.appendChild(gc);
 
   var mismatch = false;
@@ -971,7 +971,7 @@ function pintarCarga(zona){
     if(!L.real){ cmp.hidden = true; menos = false; return; }
     cmp.hidden = false; cmp.textContent = ""; menos = false;
     cmp.appendChild(el("h3", "", "Comparación con lo ya guardado"));
-    var st = el("p", "sub", "Revisando lo que ya hay en el ERP…"); cmp.appendChild(st);
+    var st = el("p", "sub", "Revisando lo que ya hay en SIGEFLOT…"); cmp.appendChild(st);
     var anio = +$("qAnio").value, cec = L.real.resumen.cecos;
     ERP.rest("rpc/gastos_datos", { method:"POST", body:{ p_anio:anio } }).then(function(d){
       var g = [], gn = [], fn = [], m, ult = 0;

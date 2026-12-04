@@ -317,7 +317,7 @@ function vistaAparte(root, A){
     var hh = document.createElement("div"); hh.innerHTML = tabla([["Unidad"], ["Centro de coste"], ["Litros", 1], ["Gastado", 1], ["Cargas", 1], ["Meses", 1], ["Lectura"]], f, ["Total", "", lts(tot.l), pesos(tot.v), String(tot.n), "", ""]);
     cz.appendChild(hh.firstChild);
     if(rows.every(function(r){ return r.resumen === false; }) && !rows.some(function(r){ return r.economico && r.fuente_unidad === "Cargas"; }))
-      cz.appendChild(el("p", "pie", "La unidad sale del texto de la denominación en SAP. Al subir los archivos desde Ajustes el ERP la confirma contra el archivo Cargas."));
+      cz.appendChild(el("p", "pie", "La unidad sale del texto de la denominación en SAP. Al subir los archivos desde Ajustes SIGEFLOT la confirma contra el archivo Cargas."));
   }).catch(function(e){ cz.textContent = "No se pudo leer el detalle: " + e.message; });
 }
 function vistaUnidad(root, A){
@@ -512,7 +512,7 @@ function leerPlanLitros(wb){
         var id = k[0] + "|" + k[1], e = mapa[id] || (mapa[id] = { c:k[0], k:k[1], m:[0,0,0,0,0,0,0,0,0,0,0,0] });
         e.m[h.m - 1] = pl;
         var pp = pesosPlan[id];
-        if(pp && typeof pv === "number" && Math.abs(pp[h.m - 1] - pv) > 1.5) avisos.push(nom + ": " + ced + " · " + lab + " tiene presupuesto de $" + fmt.format(pv) + " en el archivo y $" + fmt.format(pp[h.m - 1]) + " en el ERP.");
+        if(pp && typeof pv === "number" && Math.abs(pp[h.m - 1] - pv) > 1.5) avisos.push(nom + ": " + ced + " · " + lab + " tiene presupuesto de $" + fmt.format(pv) + " en el archivo y $" + fmt.format(pp[h.m - 1]) + " en SIGEFLOT.");
       });
     });
   });
@@ -604,7 +604,7 @@ function arrancarCarga(){
   if(!ERP.puede("gasto_combustible")){ var c = el("div", "card"); c.appendChild(el("h3", "", "Sin permiso")); c.appendChild(el("p", "", "Solo quien puede editar Gasto de combustible puede cargar archivos.")); root.appendChild(c); return; }
   var h = el("div", "card");
   h.innerHTML = "<h3>Cargar gasto y presupuesto de combustible</h3>" +
-    "<p>Elige juntos los archivos de SAP (Salida dinámica de lista, .XLS): <b>los dos de gasto</b> (centros de reparto y centros de tráfico, ventas y administración) y <b>los de presupuesto</b>. También puedes elegir el archivo de <b>gastos de combustible</b> (GASTOS_COMBUSTIBLE.xlsx, hojas Enero 2026 a Diciembre 2026): de ahí salen los <b>litros presupuestados</b>. Opcional pero recomendado: el archivo <b>Cargas.xlsx</b> que alimenta el ERP, para saber a qué unidad se cargó cada combustible en los centros genéricos (XXXR0990, XXXR0991…).</p>" +
+    "<p>Elige juntos los archivos de SAP (Salida dinámica de lista, .XLS): <b>los dos de gasto</b> (centros de reparto y centros de tráfico, ventas y administración) y <b>los de presupuesto</b>. También puedes elegir el archivo de <b>gastos de combustible</b> (GASTOS_COMBUSTIBLE.xlsx, hojas Enero 2026 a Diciembre 2026): de ahí salen los <b>litros presupuestados</b>. Opcional pero recomendado: el archivo <b>Cargas.xlsx</b> que alimenta SIGEFLOT, para saber a qué unidad se cargó cada combustible en los centros genéricos (XXXR0990, XXXR0991…).</p>" +
     "<p>Cada carga reemplaza el año de los centros de coste que trae. Los totales de la carga inicial se sustituyen por el detalle, así que sube <b>los dos archivos de gasto</b> juntos.</p>";
   var fila = el("div", "row"); fila.style.alignItems = "center";
   var inp = el("input"); inp.type = "file"; inp.multiple = true; inp.accept = ".xls,.txt,.csv,.tsv,.xlsx"; inp.hidden = true; inp.id = "fArch";
@@ -675,7 +675,7 @@ function pintarCarga(zona){
   avisos.forEach(function(a){ var d = el("div", "aviso"); d.textContent = a; zona.appendChild(d); });
   var fila = el("div", "row"); fila.style.alignItems = "center";
   var fa = el("div", "f"); fa.innerHTML = "<label>Año</label><input id='qAnio' type='number' value='" + anio + "' style='width:100px'>"; fila.appendChild(fa);
-  var b = el("button", "btn", "Guardar en el ERP"); b.type = "button"; b.id = "bGuardar"; fila.appendChild(b);
+  var b = el("button", "btn", "Guardar en SIGEFLOT"); b.type = "button"; b.id = "bGuardar"; fila.appendChild(b);
   var m = el("p", "msg"); m.id = "gMsg"; fila.appendChild(m); zona.appendChild(fila);
   b.addEventListener("click", function(){
     var a = +$("qAnio").value; b.disabled = true; m.className = "msg"; m.textContent = "Guardando…";

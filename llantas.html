@@ -321,7 +321,7 @@ function vCarga(){
       '<div class="kpi"><span class="l">Avisos por revisar</span><span class="v">' + dato.length + '</span><span class="s">más ' + info + ' nota(s)</span></div></div>';
     h += '<div class="fbar"><label>Mes de la inspección <input type="month" id="mesCarga" value="' + (s.periodo ? s.periodo.slice(0, 7) : "") + '"></label>' +
       (existe ? '<span class="note">Ya hay una carga de este mes (' + esc(fecha(existe.cargado_at)) + '); se reemplazará.</span>' : "") +
-      '<button class="btn pri" data-acc="guardar"' + (s.periodo && s.filas.length ? "" : " disabled") + '>Guardar en el ERP</button><button class="btn" data-acc="cancelar">Cancelar</button></div>';
+      '<button class="btn pri" data-acc="guardar"' + (s.periodo && s.filas.length ? "" : " disabled") + '>Guardar en SIGEFLOT</button><button class="btn" data-acc="cancelar">Cancelar</button></div>';
     h += '<div class="tw" style="max-height:260px">' + (s.avisos.length ? s.avisos.map(filaAviso).join("") : '<div class="empty">Sin avisos.</div>') + '</div>';
   }
   return h + '</div>';

@@ -1,5 +1,5 @@
-/* Sesión compartida del ERP.
-   erp.html inicia sesión con Supabase Auth; este archivo deja que cada módulo (que corre dentro del ERP
+/* Sesión compartida de SIGEFLOT.
+   erp.html inicia sesión con Supabase Auth; este archivo deja que cada módulo (que corre dentro de SIGEFLOT
    o abierto por separado en el mismo sitio) use esa misma sesión para leer y escribir en la base,
    y sepa qué puede editar el usuario. Si cambias este archivo, sube el número de VERSION en sw.js. */
 (function(){
@@ -68,7 +68,7 @@
     document.addEventListener("DOMContentLoaded", function(){
       var d = document.createElement("div");
       d.style.cssText = "position:fixed;inset:0;z-index:99999;background:#0F1620;color:#E7EDF2;display:flex;align-items:center;justify-content:center;font:15px system-ui,sans-serif;text-align:center;padding:24px";
-      d.innerHTML = "<div><p style='margin:0 0 14px'>Para ver esta información inicia sesión en el ERP.</p><a href='erp.html' target='_top' style='color:#35B6C2;font-weight:600'>Ir al inicio de sesión</a></div>";
+      d.innerHTML = "<div><p style='margin:0 0 14px'>Para ver esta información inicia sesión en SIGEFLOT.</p><a href='erp.html' target='_top' style='color:#35B6C2;font-weight:600'>Ir al inicio de sesión</a></div>";
       document.body.appendChild(d);
     });
   }

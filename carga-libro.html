@@ -70,7 +70,7 @@ function cls(d,id){ var e=d.getElementById(id); return e?e.className:""; }
 var T_MSG={
   listo:function(d){ return /ok|err/.test(cls(d,"cMsg")); },
   leido:function(d){ return /\bok\b/.test(cls(d,"cMsg")); },
-  fin:function(d){ var t=txt(d,"cMsg"), c=cls(d,"cMsg"); if(/\bok\b/.test(c)&&/^(Listo|El ERP ya tiene)/.test(t)) return "ok"; if(/\berr\b/.test(c)||/No se pudo guardar|Pon la fecha|Elige el mes/.test(t)) return "err"; return null; },
+  fin:function(d){ var t=txt(d,"cMsg"), c=cls(d,"cMsg"); if(/\bok\b/.test(c)&&/^(Listo|SIGEFLOT ya tiene)/.test(t)) return "ok"; if(/\berr\b/.test(c)||/No se pudo guardar|Pon la fecha|Elige el mes/.test(t)) return "err"; return null; },
   texto:function(d){ return txt(d,"cMsg"); }
 };
 var T_GASTO={
