@@ -832,6 +832,23 @@
     return {altas:altas, cambios:cambios, sinCambio:sinCambio};
   }
 
+  // Compara el material guardado con el del archivo para tocar solo lo que cambió (así el historial no crece de más).
+  // No hay llave natural: se comparan renglones completos, respetando repetidos.
+  var MOV_NUM = { orden:1, documento_material:1, cantidad:1, importe:1, cuenta_mayor:1 };
+  var MOV_CAMPOS = ["orden","documento_material","fecha_documento","material","texto_material","cantidad","unidad_medida","importe","fecha_contabilizacion","cuenta_mayor"];
+  function claveMov(r){
+    return JSON.stringify(MOV_CAMPOS.map(function(k){ var v = r[k]; return v === null || v === undefined || v === "" ? "" : (MOV_NUM[k] ? String(Number(v)) : String(v)); }));
+  }
+  function compararMov(guardados, nuevos){
+    var ordenes = {}; nuevos.forEach(function(r){ ordenes[r.orden] = 1; });
+    var libres = {};
+    guardados.forEach(function(r){ if(ordenes[r.orden]){ var k = claveMov(r); (libres[k] = libres[k] || []).push(r.id); } });
+    var insertar = [], iguales = 0;
+    nuevos.forEach(function(r){ var k = claveMov(r); if(libres[k] && libres[k].length){ libres[k].pop(); iguales++; } else insertar.push(r); });
+    var borrar = []; Object.keys(libres).forEach(function(k){ borrar = borrar.concat(libres[k]); });
+    return { insertar: insertar, borrar: borrar, iguales: iguales };
+  }
+
   // ---------------- Flujo de actualización ----------------
   document.getElementById("btnPick").addEventListener("click", function(){ document.getElementById("fileInput").click(); });
   document.getElementById("fileInput").addEventListener("change", function(e){
@@ -905,8 +922,14 @@
     var cronoUpsert = p.cronoDiff.altas.concat(p.cronoDiff.cambios);
     var cronoBajaEcos = p.cronoDiff.bajas.map(function(r){ return r.economico; });
     var remoUpsert = p.remoDiff.altas.concat(p.remoDiff.cambios);
-    // Solo se reemplaza el material de las órdenes que sí traen renglones en el archivo; las demás conservan lo guardado.
+    // Solo se toca el material de las órdenes que sí traen renglones en el archivo; las demás conservan lo guardado.
     var ordenList = Array.from(new Set(p.movRows.map(function(m){ return m.orden; })));
+    var dif = { insertar: [], borrar: [], iguales: 0 };
+    function leerMov(desde, acum){
+      return fetch(SUPABASE_URL+"/rest/v1/"+T_MOV+"?select=*&order=id&limit=1000&offset="+desde, { headers: sbHeaders() })
+        .then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error("mov lectura: "+t); }); return r.json(); })
+        .then(function(rows){ acum = acum.concat(rows); return rows.length === 1000 ? leerMov(desde+1000, acum) : acum; });
+    }
 
     function step1_upsertCrono(){
       if(cronoUpsert.length === 0) return Promise.resolve();
@@ -930,15 +953,22 @@
     }
     function step4_deleteMov(){
       if(ordenList.length === 0) return Promise.resolve();
-      return fetch(SUPABASE_URL+"/rest/v1/"+T_MOV+"?orden=in.("+ordenList.join(",")+")", {
-        method:"DELETE", headers: sbHeaders({"Prefer":"return=minimal"})
-      }).then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error("mov delete: "+t); }); });
+      return leerMov(0, []).then(function(guardados){
+        dif = compararMov(guardados, p.movRows);
+        var lotes = []; for(var i=0; i<dif.borrar.length; i+=200) lotes.push(dif.borrar.slice(i, i+200));
+        return lotes.reduce(function(acc, l){
+          return acc.then(function(){
+            return fetch(SUPABASE_URL+"/rest/v1/"+T_MOV+"?id=in.("+l.join(",")+")", { method:"DELETE", headers: sbHeaders({"Prefer":"return=minimal"}) })
+              .then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error("mov delete: "+t); }); });
+          });
+        }, Promise.resolve());
+      });
     }
     function step5_insertMov(){
-      if(p.movRows.length === 0) return Promise.resolve();
+      if(dif.insertar.length === 0) return Promise.resolve();
       return fetch(SUPABASE_URL+"/rest/v1/"+T_MOV, {
         method:"POST", headers: sbHeaders({"Prefer":"return=minimal"}),
-        body: JSON.stringify(p.movRows)
+        body: JSON.stringify(dif.insertar)
       }).then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error("mov insert: "+t); }); });
     }
 
@@ -949,7 +979,7 @@
       .then(step5_insertMov)
       .then(function(){
         statusBox.className="status-box ok";
-        statusBox.textContent = "Listo — Cronograma: "+cronoUpsert.length+" actualizadas/"+cronoBajaEcos.length+" eliminadas. Remo: "+remoUpsert.length+" actualizadas. Materiales: "+p.movRows.length+" renglones recargados para "+ordenList.length+" órdenes.";
+        statusBox.textContent = "Listo — Cronograma: "+cronoUpsert.length+" actualizadas/"+cronoBajaEcos.length+" eliminadas. Remo: "+remoUpsert.length+" actualizadas. Materiales: "+dif.insertar.length+" agregados, "+dif.borrar.length+" quitados y "+dif.iguales+" sin cambio.";
         document.getElementById("diffPreview").hidden = true;
         document.getElementById("fileMeta").textContent = "";
         state.pending = null;
