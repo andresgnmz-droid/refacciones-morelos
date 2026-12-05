@@ -199,7 +199,9 @@
   function sinInfo(v){ return (v===null||v===undefined||String(v).trim()==="") ? "<span class=\"nd\">sin información</span>" : esc(v); }
   function rest(p,o){ return ERP.rest(p,o); }
   function esCamion(r){ return /^(FREIGHTLINER|ISUZU)/i.test(r.marca||""); }
-  function puedeRefacciones(){ return ERP.puede("piso_refacciones") || ERP.puede("control_refacciones"); }
+  function puedeRefacciones(){ return ERP.nivel("piso_refacciones") !== "oculto" || ERP.puede("control_refacciones"); }
+  /* sin acceso al control de faltantes, la base no entrega el archivo: no hay que decir "sin pendientes" */
+  function leeFaltantes(){ return ERP.nivel("control_refacciones") !== "oculto"; }
   function T(s){ return Date.parse(s+"T00:00:00Z"); }
 
   // ---------------- Carga de datos ----------------
@@ -247,7 +249,7 @@
     tareas.push(cronoPagina(0, []).then(function(c){
       state.crono = {}; c.forEach(function(x){ ((state.crono[x.economico] = state.crono[x.economico] || {})[x.servicio] = state.crono[x.economico][x.servicio] || []).push(x.mes); });
     }).catch(function(){}));
-    if(puedeRefacciones()){
+    if(puedeRefacciones() && leeFaltantes()){
       tareas.push(rest("rpc/catalogo_faltantes_necesidad", { method:"POST", body:{} }).then(function(d){ state.faltEco = indexarFaltantes(d); }).catch(function(){ state.faltEco = null; }));
     }
     return Promise.all(tareas).then(function(){ renderTable(); renderSeleccion(); });
@@ -369,7 +371,7 @@
     return out;
   }
 
-  // ---------------- Refacciones pendientes (solo Andrés) ----------------
+  // ---------------- Refacciones pendientes (según el permiso del rol) ----------------
   function refaccionesHtml(r, est){
     if(!puedeRefacciones()) return "";
     var items = [], nota = "";
@@ -383,6 +385,8 @@
           extra: (l.pedido ? "Pedido "+l.pedido+" · " : "") + "faltan " + (Math.round(l.faltante*100)/100) });
       });
       nota = "Aquí solo aparece lo que aún no llega. El material que ya llegó al almacén y no se ha sacado se mostrará cuando se cargue el control de movimientos.";
+    } else if(!leeFaltantes()){
+      return "<div class=\"sec\"><h4>Refacciones</h4><p class=\"nd\">Tu usuario solo ve las refacciones de las unidades que están en piso.</p></div>";
     } else {
       return "<div class=\"sec\"><h4>Refacciones</h4><p class=\"nd\">Sin información de faltantes (no se ha cargado el archivo de SAP).</p></div>";
     }
