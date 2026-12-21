@@ -866,8 +866,8 @@
     dialogo(function(box, cerrar){
       box.appendChild(el("h3", "", "Mi cuenta"));
       box.appendChild(el("p", "msg", perfil.nombre + " · usuario " + perfil.usuario));
-      if(perfil.rol === "mecanico"){
-        box.appendChild(el("p", "msg", "Esta cuenta es compartida: la contraseña la cambia únicamente el administrador."));
+      if(perfil.rol === "mecanico" || perfil.rol === "invitado"){
+        box.appendChild(el("p", "msg", perfil.rol === "invitado" ? "Acceso de invitado, solo consulta. Vence el " + fmtFecha(perfil.expira_at) + "." : "Esta cuenta es compartida: la contraseña la cambia únicamente el administrador."));
         var r0 = el("div", "row"); var c0 = el("button", "btn ghost", "Cerrar"); c0.addEventListener("click", cerrar); r0.appendChild(c0); box.appendChild(r0);
         return;
       }
@@ -978,7 +978,8 @@
   /* ---- Usuarios ---- */
   function ajUsuarios(root){
     var top = el("div"); top.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap";
-    var nuevo = el("button", "btn", "Nuevo usuario"); var msg = el("span", "msg"); top.appendChild(nuevo); top.appendChild(msg); root.appendChild(top);
+    var nuevo = el("button", "btn", "Nuevo usuario"); var msg = el("span", "msg"); var liga = el("button", "btn ghost", "Liga de invitado"); liga.addEventListener("click", function(){ formInvitado(); });
+    top.appendChild(nuevo); top.appendChild(liga); top.appendChild(msg); root.appendChild(top);
     var tw = el("div", "tbl"); var t = el("table"); tw.appendChild(t); root.appendChild(tw);
     root.appendChild(el("p", "msg", "El alcance por CEDIS se guarda con cada usuario; por ahora los permisos se aplican por pestaña (no por CEDIS)."));
 
@@ -992,7 +993,8 @@
         var tr = el("tr");
         tr.appendChild(el("td", "", u.usuario)); tr.appendChild(el("td", "", u.nombre)); tr.appendChild(el("td", "", rolesTxt[u.rol] || u.rol));
         tr.appendChild(el("td", "", (u.cedis && u.cedis.length) ? u.cedis.join(", ") : "Todos"));
-        var st = el("td"); st.appendChild(el("span", "pill" + (u.activo ? "" : " bad"), u.activo ? "Activo" : "Inactivo")); tr.appendChild(st);
+        var vencido = u.rol === "invitado" && !(u.expira_at && new Date(u.expira_at) > new Date());
+        var st = el("td"); st.appendChild(el("span", "pill" + (u.activo && !vencido ? "" : " bad"), !u.activo ? "Inactivo" : vencido ? "Vencido" : u.rol === "invitado" ? "Vence " + fmtFecha(u.expira_at) : "Activo")); tr.appendChild(st);
         tr.appendChild(el("td", "", u.ultimo_acceso ? fmtFecha(u.ultimo_acceso) : "Nunca"));
         var ac = el("td", "acts");
         var e = el("button", "btn ghost sm", "Editar"); e.addEventListener("click", function(){ formUsuario(u); });
@@ -1010,7 +1012,7 @@
     }
 
     function opcionesRol(sel, valor){
-      rolesLista.forEach(function(r){ var o = el("option", "", r.descripcion); o.value = r.rol; if(r.rol === valor) o.selected = true; sel.appendChild(o); });
+      rolesLista.forEach(function(r){ if(r.rol === "invitado" && valor !== "invitado") return; var o = el("option", "", r.descripcion); o.value = r.rol; if(r.rol === valor) o.selected = true; sel.appendChild(o); });
     }
     function checksCedis(valor){
       var wrap = el("div", "checks");
@@ -1021,6 +1023,41 @@
       return wrap;
     }
     function leerCedis(wrap){ return Array.prototype.filter.call(wrap.querySelectorAll("input"), function(i){ return i.checked; }).map(function(i){ return i.value; }); }
+
+    function formInvitado(){
+      dialogo(function(box, cerrar){
+        box.appendChild(el("h3", "", "Liga de invitado"));
+        box.appendChild(el("p", "msg", "Entra sin escribir usuario ni contraseña, solo para consultar. Quien tenga la liga puede entrar mientras esté vigente; crea una por persona para poder cancelarla por separado."));
+        var fn = el("div", "f"); fn.appendChild(el("label", "", "¿Para quién es?")); var inn = el("input"); inn.placeholder = "Gerente zona …"; fn.appendChild(inn); box.appendChild(fn);
+        var fd = el("div", "f"); fd.appendChild(el("label", "", "Días de vigencia (1 a 30)")); var idd = el("input"); idd.type = "number"; idd.min = 1; idd.max = 30; idd.value = 7; fd.appendChild(idd); box.appendChild(fd);
+        var m = el("p", "msg"); box.appendChild(m);
+        var row = el("div", "row"); var c = el("button", "btn ghost", "Cancelar"); var g = el("button", "btn", "Crear liga");
+        c.addEventListener("click", function(){ cerrar(); recargar(); });
+        g.addEventListener("click", function(){
+          var dias = Number(idd.value), nombre = inn.value.trim();
+          if(nombre.length < 3){ m.className = "msg err"; m.textContent = "Escribe para quién es la liga."; return; }
+          if(!(dias >= 1 && dias <= 30 && Math.floor(dias) === dias)){ m.className = "msg err"; m.textContent = "La vigencia va de 1 a 30 días."; return; }
+          g.disabled = true; m.className = "msg"; m.textContent = "Creando…";
+          var usuario = "inv-" + norm(claveAleatoria()), clave = claveAleatoria() + claveAleatoria();
+          llamarFn({ accion:"crear_usuario", usuario:usuario, nombre:nombre, rol:"invitado", cedis:[], password:clave }).then(function(r){
+            if(r.error) throw new Error(r.error);
+            return sb.rpc("fijar_vigencia_invitado", { p_usuario:usuario, p_dias:dias });
+          }).then(function(r){
+            if(r.error) throw new Error(r.error.message);
+            var url = location.origin + location.pathname + "#invitado=" + usuario + "." + clave;
+            box.textContent = "";
+            box.appendChild(el("h3", "", "Liga lista"));
+            box.appendChild(el("p", "msg", "Cópiala ahora: no se vuelve a mostrar. Vence el " + fmtFecha(r.data) + ". Para cancelarla antes: Editar → desmarca “Usuario activo”."));
+            box.appendChild(el("div", "code", url)).style.wordBreak = "break-all";
+            var r2 = el("div", "row"); var cp = el("button", "btn ghost", "Copiar"); var ok = el("button", "btn", "Listo");
+            cp.addEventListener("click", function(){ navigator.clipboard.writeText(url).then(function(){ cp.textContent = "Copiada"; }, function(){ cp.textContent = "Selecciónala y cópiala"; }); });
+            ok.addEventListener("click", function(){ cerrar(); recargar(); });
+            r2.appendChild(cp); r2.appendChild(ok); box.appendChild(r2);
+          }).catch(function(e){ g.disabled = false; m.className = "msg err"; m.textContent = e.message; });
+        });
+        row.appendChild(c); row.appendChild(g); box.appendChild(row);
+      });
+    }
 
     function formUsuario(u){
       dialogo(function(box, cerrar){
@@ -1213,7 +1250,23 @@
   }catch(e){}
 
   /* ================= arranque ================= */
-  cargarCatalogos().catch(function(){}).then(function(){
+  // Liga de invitado: erp.html#invitado=usuario.clave. La clave va después del #, así que no viaja al servidor de la página.
+  var liga = /^#invitado=([a-z0-9_-]+)\.([A-Za-z0-9]+)$/.exec(location.hash);
+  if(liga) history.replaceState(null, "", location.pathname + location.search);
+  function entrarInvitado(){
+    return sb.auth.getSession().then(function(r){
+      if(!(r && r.data && r.data.session)) return null;
+      return sb.rpc("mi_sesion").then(function(x){ return x.data; });
+    }).then(function(actual){
+      // No reemplaza la sesión de un usuario normal (por ejemplo, si el administrador prueba su propia liga).
+      if(actual && actual.rol !== "invitado") return;
+      return sb.auth.signOut({ scope:"local" }).then(function(){ return sb.auth.signInWithPassword({ email:emailDe(liga[1]), password:liga[2] }); })
+        .then(function(s){ if(s.error) ligaFallida = true; });
+    }).catch(function(){ ligaFallida = true; });
+  }
+  var ligaFallida = false;
+
+  (liga ? entrarInvitado() : Promise.resolve()).then(function(){ return cargarCatalogos(); }).catch(function(){}).then(function(){
     return sb.auth.getSession();
   }).then(function(r){
     if(r && r.data && r.data.session){
@@ -1225,6 +1278,7 @@
       });
     }
     mostrarAcceso();
+    if(ligaFallida){ $("lMsg").className = "msg err"; $("lMsg").textContent = "Esta liga de invitado venció o fue cancelada."; }
   }).catch(function(){ mostrarAcceso(); });
 })();
 </script>
