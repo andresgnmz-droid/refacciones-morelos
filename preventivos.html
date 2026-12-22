@@ -227,8 +227,8 @@
         <summary>Cómo se calcula (reglas de este módulo)</summary>
         <ul>
           <li><b>Realizado</b>: el servicio tiene evidencia fotográfica. Los mecánicos tienen 10 días naturales del mes siguiente para terminar el servicio, pero solo el mes del mantenimiento para sacar el material de almacén.</li>
-          <li><b>Sin evidencia</b>: hay orden con costo (se sacó material) pero no hay evidencia fotográfica. <b>No realizado</b>: se sacó material y el servicio no se hizo (según la observación). <b>Pendiente</b>: sin orden ni evidencia.</li>
-          <li><b>Inhabilitado</b>: unidad inhabilitada u orden sin movimiento (costo plan 0). SAP libera el número de orden al iniciar el mes; si no hubo movimiento, no cuenta. Estos servicios no entran al cumplimiento.</li>
+          <li><b>Sin evidencia</b>: hay orden con costo (se sacó material) pero no hay evidencia fotográfica. <b>No realizado</b>: se sacó material y el servicio no se hizo (según la observación). <b>Pendiente</b>: sin evidencia y todavía sin material (sin orden, u orden con costo plan 0).</li>
+          <li><b>Inhabilitado</b>: solo cuando la hoja o el texto de la orden en SAP lo dicen. Estos servicios no entran al cumplimiento. Una orden sin material no basta para inhabilitar.</li>
           <li><b>Cumplimiento</b> = realizados ÷ (programados − inhabilitados).</li>
           <li><b>Costo</b>: costo real de la orden OM02 ligada al servicio; incluye servicios no realizados donde se sacó material. El económico válido es el de la pestaña Órdenes de SAP.</li>
           <li>Unidades en piso que el cronograma programó y no se capturaron en la hoja del mes no se hacen ni se reprograman hasta que salgan de piso, por eso no aparecen aquí.</li>
