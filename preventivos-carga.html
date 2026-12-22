@@ -183,16 +183,15 @@ function calcular(wb, periodo, ctx){
     var od=o?O[o]:null;
     var evraw=r.ev==null?null:String(r.ev).trim();
     var evnum=(evraw===null||evraw==="")?NaN:Number(evraw), evOk=isFinite(evnum)&&evnum>0;   /* cualquier número mayor que 0 cuenta como evidencia */
-    var est;
-    if(evraw&&/^inhab/i.test(evraw)) est="inhabilitado";
-    else if(od&&od.costo_plan===0){
-      est="inhabilitado";
-      var leyenda=/inab|inhab/i.test(od.texto_breve||"")||/inhab/i.test(String(r.seg||""));
-      if(evOk) alerta="orden sin movimiento (costo plan 0); la hoja traía evidencia con la orden marcada INABILITADO";
-      else if(!leyenda) alerta="orden con valor 0 sin leyenda de inhabilitada en SAP ni en la hoja: revisar";
-    }
-    else if(evOk) est="realizado";
+    /* Inhabilitado SOLO con leyenda: en la hoja (Evidencia o Seguimiento) o en el texto de la orden de SAP (INABILITADO, a veces cortado).
+       Una orden sin movimiento (costo plan 0) sin leyenda no es inhabilitado: queda pendiente, o realizado si ya tiene evidencia. */
+    var est, leyenda=/inh?ab/i.test((od&&od.texto_breve)||"")||/inh?ab/i.test(String(r.seg||""));
+    var sinMov=!!od&&od.costo_plan===0;
+    if(evraw&&/^inh?ab/i.test(evraw)) est="inhabilitado";
+    else if(evOk){ est="realizado"; if(sinMov) alerta="con evidencia pero la orden no tiene material en SAP: revisar"; }
+    else if(leyenda) est="inhabilitado";
     else if(r.seg&&/no se realiz/i.test(String(r.seg))) est="no_realizado";
+    else if(sinMov) est="pendiente";
     else est="sin_evidencia";
     if((est==="sin_evidencia"||est==="no_realizado")&&od&&od.costo_real>0){
       var nota;
@@ -296,12 +295,12 @@ function contextoPrev(per){
   });
 }
 function resumen(R){
-  var c={realizado:0,sin_evidencia:0,no_realizado:0,inhabilitado:0};
+  var c={realizado:0,sin_evidencia:0,no_realizado:0,inhabilitado:0,pendiente:0};
   R.programa.forEach(function(p){ c[p.estatus]++; });
   var den=R.programa.length-c.inhabilitado, pct=den?Math.round(c.realizado/den*1000)/10:0;
   var costo=0; R.ordenes.forEach(function(o){ costo+=o.costo_real; });
   var por={}; R.programa.forEach(function(p){ var x=por[p.cedis]=por[p.cedis]||{t:0,r:0,i:0}; x.t++; if(p.estatus==="realizado") x.r++; if(p.estatus==="inhabilitado") x.i++; });
-  var h='<div class="kpis"><div class="kpi">Programados<b>'+R.programa.length+'</b></div><div class="kpi">Realizados<b>'+c.realizado+'</b></div><div class="kpi">Sin evidencia<b>'+c.sin_evidencia+'</b></div><div class="kpi">No realizados<b>'+c.no_realizado+'</b></div><div class="kpi">Inhabilitados<b>'+c.inhabilitado+'</b></div><div class="kpi">Cumplimiento<b>'+pct+'%</b></div></div>';
+  var h='<div class="kpis"><div class="kpi">Programados<b>'+R.programa.length+'</b></div><div class="kpi">Realizados<b>'+c.realizado+'</b></div><div class="kpi">Sin evidencia<b>'+c.sin_evidencia+'</b></div><div class="kpi">No realizados<b>'+c.no_realizado+'</b></div><div class="kpi">Pendientes (sin material)<b>'+c.pendiente+'</b></div><div class="kpi">Inhabilitados<b>'+c.inhabilitado+'</b></div><div class="kpi">Cumplimiento<b>'+pct+'%</b></div></div>';
   h+='<p class="sub">Órdenes OM02: '+R.ordenes.length+' · '+money(costo)+' · materiales: '+R.ordmov.length+' renglones.</p>';
   h+='<div class="wrap"><table><thead><tr><th>CEDIS</th><th>Programados</th><th>Realizados</th><th>Inhabilitados</th></tr></thead><tbody>'+Object.keys(por).sort().map(function(k){ return "<tr><td>"+esc(k)+"</td><td>"+por[k].t+"</td><td>"+por[k].r+"</td><td>"+por[k].i+"</td></tr>"; }).join("")+"</tbody></table></div>";
   if(R.avisos.length) h+='<div class="aviso"><ul>'+R.avisos.map(function(a){ return "<li>"+esc(a)+"</li>"; }).join("")+"</ul></div>";
